@@ -11,6 +11,7 @@ import { IBehaviourTarget } from "../IBehaviourTarget";
 import { GardenPhysics } from "../Components/Physics";
 import { turnYaw } from "../Utils/turnYaw";
 import { WalkInput } from "./WalkInput";
+import { TapToWalk } from "./TapToWalk";
 
 /**
  * The state of a `walk` behaviour, on its element as `element.walker`.
@@ -32,16 +33,20 @@ export class Walker {
     controller: PhysicsCharacterController = null;
     /** The input in use (keyboard, gamepad, touch joystick). */
     input: WalkInput;
+    /** Tap (or hold) to walk ({@link TapToWalk}): `mode`, `go()`, `stop()`, `goal`. There even when `walk-tap` is off, so a game can switch it on. */
+    tap: TapToWalk;
 
     /** @internal */ _dispose: () => void = () => {};
 
-    /** Moves the walker (and its character controller) to `position` and stops it. */
+    /** Moves the walker (and its character controller) to `position` and stops it (a tapped goal too). */
     teleport(position: Vector3) {
         this._target.position.copyFrom(position);
+        this.tap?.stop();
         this._resync?.();
     }
 
     /** @internal */ _target: IBehaviourTarget;
+    /** @internal */ _tapAttribute: string;
     /** @internal */ _resync: () => void;
 }
 
@@ -71,8 +76,17 @@ export class Walker {
  * `drive-facing-offset`), `walk-height`/`walk-radius` (the capsule),
  * `walk-joystick` (`auto`: on touch screens, the default; `always`; `never`).
  *
+ * Tap to walk (see {@link "Behaviours/TapToWalk"!TapToWalk}): `walk-tap` (`touch`: fingers
+ * only; bare or `always`: a mouse too; off by default) walks it to where you tap and stops,
+ * or towards a finger held down, with a ring where you tapped. `walk-tap-ground` (a selector:
+ * the elements that are ground; a tap on anything else walks up to that thing),
+ * `walk-tap-near` (metres short of a thing to stop, default `1`), `walk-tap-run` (runs to a
+ * goal further than this, default `0`, never), `walk-tap-marker="false"` (no ring),
+ * `walk-tap-colour` (the ring's, default white), `walk-tap-reach` (metres from the camera,
+ * default `60`). A key or stick takes over at once; a drag still turns a `free-look` camera.
+ *
  * Script API: `element.walker` ({@link Walker}): `speed`, `running`,
- * `heading`, `enabled`, `teleport()`.
+ * `heading`, `enabled`, `teleport()`, `tap` (`mode`, `go(to, options)`, `stop()`, `goal`).
  *
  * @example
  * ```html
@@ -101,6 +115,11 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
     walker.enabled = previous?.enabled ?? true;
     walker.heading = previous?.heading ?? target.rotation.y - facingOffset;
     walker.input = previous && !previous.input.disposed ? previous.input : new WalkInput(el.getSceneEl(), el.getAttribute("walk-joystick") ?? "auto", el);
+    walker.tap = new TapToWalk(el, target, () => walker.enabled);
+    // A rebuild for some other change keeps a mode the page set from code.
+    if (previous?.tap && previous._tapAttribute == el.getAttribute("walk-tap"))
+        walker.tap.mode = previous.tap.mode;
+    walker._tapAttribute = el.getAttribute("walk-tap");
     (<any>el).walker = walker;
 
     let mesh = target instanceof AbstractMesh ? target : null;
@@ -125,12 +144,18 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
         mesh.ellipsoidOffset = new Vector3(0, centreOffset, 0);
     }
 
-    /** The way the player wants to go, in world space (length 0-1). */
-    let desiredDirection = (): Vector3 => {
+    /** The way the player wants to go, in world space (length 0-1): the keys and sticks, else a tapped goal. */
+    let desiredDirection = (dt: number): Vector3 => {
         let { x, y } = walker.input.read();
         walker.running = walker.input.running;
-        if (!x && !y)
-            return Vector3.Zero();
+        if (x || y)
+            walker.tap.stop(); // a key or stick takes over from a tap
+        else {
+            let tapped = walker.tap.steer(target.position, dt);
+            if (tapped)
+                walker.running = tapped.run;
+            return tapped?.direction ?? Vector3.Zero();
+        }
         let camera = scene.activeCamera;
         let forward = camera ? camera.getDirection(Axis.Z) : new Vector3(0, 0, 1);
         forward.y = 0;
@@ -153,7 +178,7 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
 
     /** The horizontal velocity to move at this frame, eased towards what the input asks for. */
     let steer = (dt: number): Vector3 => {
-        let direction = walker.enabled ? desiredDirection() : Vector3.Zero();
+        let direction = walker.enabled ? desiredDirection(dt) : Vector3.Zero();
         let magnitude = Math.min(1, direction.length());
         let wanted = magnitude > 0 ? direction.normalize().scale(magnitude * (walker.running ? runSpeed : walkSpeed)) : Vector3.Zero();
         let k = Math.min(1, dt * 10);
@@ -266,6 +291,7 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
     walker._dispose = () => {
         for (let [observable, observer] of observers)
             observable.remove(observer);
+        walker.tap.dispose();
         walker.controller?.dispose();
         walker.controller = null;
     };
