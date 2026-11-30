@@ -588,6 +588,21 @@ Left over:
   keys with Ctrl/Alt/Meta held, and keys already `preventDefault()`ed by the page;
   only the keys it acts on are `preventDefault()`ed. The scene's audio-unlock
   `keydown` (capture phase) is untouched.
+- [x] **Tap (or hold) to walk** (2026-11-28, `walk-tap`; `src/Behaviours/TapToWalk.ts`, the maths in
+  `src/Utils/tapWalk.ts`): for young children on a tablet, who can't steer two thumbsticks. Tap
+  the ground (a pick, `walk-tap-ground`) and the walker walks there and stops, with a ring
+  (`walk-tap-marker`, `walk-tap-colour`); hold a finger and it walks towards the ground under
+  it; tap a thing and it walks up to it (`walk-tap-near` short, following it). Lives with the
+  keys, sticks and a `free-look` camera: a drag still looks round, a key takes over, and a held
+  finger is claimed (`src/Utils/PointerClaims.ts`) so the camera lets it go and a second finger
+  can look. `walker.tap` (`mode`, `go()`, `stop()`, `goal`), `garden-walk-tap` (cancelable),
+  `garden-walk-arrive`. Unit tests in `tests/unit/tap-walk.test.ts` (14) pass.
+- [x] **`npm run test:walk-tap`** (`tests/walk-tap.js`), written 2026-11-28 without a browser: run
+  2026-11-30, 17/17 passed; with it `test:walk` 18/18, `test:look` 11/11 and `test:thumbstick` 10/10,
+  which share the walker and the camera's pointer code.
+- [ ] Tap-to-walk follows the ground in a straight line: no path round walls or rocks (it gives up
+  after 1.5 s stuck). A navmesh path (Babylon's RecastJS plugin) would be the next step if a
+  scene needs it.
 - [ ] `walk` with `<garden-physics>` can rest up to about 15 cm above the floor (2026-10-21,
   measured 0.02-0.14 m over 8 runs): Babylon's `PhysicsCharacterController` counts as standing
   anywhere within `keepDistance` (0.05) + `keepContactTolerance` (0.1) of a surface, and

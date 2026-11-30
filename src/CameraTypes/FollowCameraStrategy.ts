@@ -4,6 +4,7 @@ import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ICameraTypeStrategy } from "../ICameraTypeStrategy";
 import { ThumbPad } from "../Utils/ThumbPad";
+import { PointerClaims } from "../Utils/PointerClaims";
 import { ThumbstickRegistry } from "../Utils/ThumbstickRegistry";
 
 // Third-person chase camera. `target="#id"` (resolved asynchronously in
@@ -71,7 +72,8 @@ export interface ShowOptions {
  * `free-look` keeps the camera at its own angle round the target instead of
  * swinging behind it on every turn -- what a walking player wants (see
  * {@link "Behaviours/BehaviourWalk"!Walker}), whose controls are relative to the camera. Drag to
- * look round (sideways turns, up and down raises or lowers the camera).
+ * look round (sideways turns, up and down raises or lowers the camera); a finger a
+ * walker holds down to walk (`walk-tap`) is left to the walker.
  *
  * **Looking round independently of walking** (with `free-look`), like a
  * controller's two sticks: the first gamepad's right stick, the Q and E keys,
@@ -219,10 +221,13 @@ export const FollowCameraStrategy: ICameraTypeStrategy = (el, scene) => {
     let canvas = engine.getRenderingCanvas();
     let drag: { id: number, x: number, y: number } = null;
     canvas?.addEventListener("pointerdown", e => {
-        if (state.freeLook && !drag) drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        if (state.freeLook && !drag && !PointerClaims.has(e.pointerId)) drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     }, listening);
     canvas?.addEventListener("pointermove", e => {
         if (!drag || e.pointerId != drag.id || orbitAngle == null) return;
+        // A finger held down to walk (a walker's walk-tap) is the walker's: let it go, so
+        // another finger can look round.
+        if (PointerClaims.has(drag.id)) { drag = null; return; }
         orbitAngle += (e.clientX - drag.x) * 0.006;
         state.heightOffset = Math.max(0.3, Math.min(state.radius * 2, state.heightOffset + (e.clientY - drag.y) * 0.02));
         drag.x = e.clientX;

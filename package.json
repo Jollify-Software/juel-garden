@@ -81,6 +81,7 @@
     "test:webxr": "node tests/webxr.js",
     "test:sound": "node tests/sound.js",
     "test:walk": "node tests/walk.js",
+    "test:walk-tap": "node tests/walk-tap.js",
     "test:camera-jump": "node tests/camera-jump.js",
     "test:camera-hint": "node tests/camera-hint.js",
     "test:camera-fall": "node tests/camera-fall.js",
