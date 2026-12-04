@@ -1,4 +1,5 @@
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -31,6 +32,14 @@ import { GardenElement } from "../GardenElement";
  * lookup table). `uniform` (instead of `type`) gives it to a shader material's
  * sampler of that name.
  *
+ * `fit`: the picture shown once, whole and centred, keeping its own shape, on the face that wears
+ * it, with `background` (a CSS colour, default white, which a material's `colour` then tints)
+ * round it, instead of stretched to the face. Drawn onto a canvas the face's shape (measured as
+ * `size` is, {@link metresPerUv}) once the picture has loaded, so the edges round it are the
+ * background, not the picture's edge pixels smeared. For a face whose UVs run 0..1 across it: a box's
+ * (a `<garden-room walls-upright>` wall), a plane's, a swept wall's; not a polygon room's wall, laid
+ * in metres. `size`, `u-scale` and `v-scale` win over it; without it nothing changes. See {@link fitPicture}.
+ *
  * @category Components
  */
 @customElement("garden-texture")
@@ -52,12 +61,16 @@ export class GardenTexture extends GardenElement {
     @property({ type: Number }) turn: number;
     // The picture's real size in metres, across and up: see the class comment and fitToSize.
     @property() size: string;
+    // Shown once, whole, keeping its shape, with `background` round it: see the class comment and fitPicture.
+    @property({ type: Boolean }) fit: boolean;
+    @property() background: string;
 
     @property() sampling: string;
     @property() wrap: string;
 
     texture: Texture;
     private sizing?: { scene: Scene; observer: Observer<Scene> };
+    private fitting?: { scene: Scene; observer: Observer<Scene> };
 
     /** Babylon's sampling modes and address modes by name. */
     private static samplingModes: { [name: string]: number } = {
@@ -85,9 +98,7 @@ export class GardenTexture extends GardenElement {
 
     updated() {
         let sampling = GardenTexture.samplingModes[(this.sampling ?? "").trim().toLowerCase()] ?? Texture.TRILINEAR_SAMPLINGMODE;
-        let texture = new Texture(this.src, this.getScene(), this.getAttribute("mipmaps") == "false",
-            this.getAttribute("invert-y") != "false", sampling);
-        GardenTexture.owned.add(texture);
+        let texture = this.fits ? this.fitPicture(sampling) : this.plain(sampling);
         if (this.wrap) {
             let [u, v = u] = this.wrap.trim().toLowerCase().split(/[\s,]+/).map(w => GardenTexture.wrapModes[w] ?? Texture.WRAP_ADDRESSMODE);
             texture.wrapU = u;
@@ -100,7 +111,19 @@ export class GardenTexture extends GardenElement {
         if (this.turn)
             texture.wAng = this.turn * Math.PI / 180;
         this.fitToSize(texture);
-        // Rebuilt for a change: every material slot holding the old texture gets this one.
+        this.wearInstead(texture);
+    }
+
+    /** The picture as it is, stretched over the face (Babylon's own `Texture`). */
+    private plain(sampling: number): Texture {
+        let texture = new Texture(this.src, this.getScene(), this.getAttribute("mipmaps") == "false",
+            this.getAttribute("invert-y") != "false", sampling);
+        GardenTexture.owned.add(texture);
+        return texture;
+    }
+
+    /** Rebuilt for a change: every material slot holding the old texture gets `texture`. */
+    private wearInstead(texture: Texture) {
         let old = this.texture;
         this.texture = texture;
         if (old && old != texture) {
@@ -110,6 +133,136 @@ export class GardenTexture extends GardenElement {
                         material[type + "Texture"] = texture;
             old.dispose();
         }
+    }
+
+    /** `fit` asked for (and not `fit="false"`), with no `size`, `u-scale` or `v-scale` to repeat it. */
+    get fits(): boolean {
+        return this.hasAttribute("fit") && this.getAttribute("fit") != "false"
+            && !GardenTexture.parseSize(this.size) && !this.uScale && !this.vScale;
+    }
+
+    /** The longest side, in pixels, of a canvas {@link fitPicture} draws (and the least the picture is drawn at). */
+    static FIT_MAX = 2048;
+    static FIT_MIN = 256;
+    static FIT_VECTOR = 1024;
+
+    /**
+     * `fit`: a canvas texture the shape of the face that wears it, filled with `background`, with the
+     * picture drawn whole and centred on it at its own shape. Starts as the background alone; once the
+     * picture has loaded and a mesh wears the texture (looked for each frame, as {@link fitToSize} does,
+     * for at most 600 frames), the canvas takes the face's shape and the picture is drawn. A picture
+     * that can't be loaded as an image (a `.ktx2`, say) is shown as without `fit`, stretched, with a warning.
+     */
+    private fitPicture(sampling: number): DynamicTexture {
+        let scene = this.getScene();
+        if (this.fitting) {
+            this.fitting.scene.onBeforeRenderObservable.remove(this.fitting.observer);
+            this.fitting = undefined;
+        }
+        let invertY = this.getAttribute("invert-y") != "false";
+        let texture = new DynamicTexture("fit " + this.src, { width: 4, height: 4 }, scene,
+            this.getAttribute("mipmaps") != "false", sampling, undefined, invertY);
+        GardenTexture.owned.add(texture);
+        // Clamped: a repeat would bleed the far edge's background in, which is the same colour, but
+        // a picture drawn right to an edge would bleed into the other side.
+        texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+        let background = (this.background ?? "").trim() || "white";
+        let paint = (width: number, height: number, image?: HTMLImageElement, picture?: { width: number; height: number }) => {
+            if (texture.getSize().width != width || texture.getSize().height != height)
+                texture.scaleTo(width, height);
+            let ctx = texture.getContext() as CanvasRenderingContext2D;
+            ctx.fillStyle = background;
+            ctx.fillRect(0, 0, width, height);
+            if (image && picture) {
+                ctx.imageSmoothingEnabled = sampling != Texture.NEAREST_SAMPLINGMODE;
+                ctx.drawImage(image, (width - picture.width) / 2, (height - picture.height) / 2, picture.width, picture.height);
+            }
+            texture.update(invertY);
+        };
+        paint(4, 4);
+
+        let image = new Image();
+        image.crossOrigin = "anonymous";
+        image.onerror = () => {
+            if (this.texture != texture)
+                return;
+            console.warn(`<garden-texture fit>: "${this.src}" couldn't be loaded as a picture, so it is stretched over the face.`);
+            let stretched = this.plain(sampling);
+            stretched.wrapU = texture.wrapU;
+            stretched.wrapV = texture.wrapV;
+            stretched.wAng = texture.wAng;
+            this.wearInstead(stretched);
+        };
+        image.onload = () => {
+            if (this.texture != texture)
+                return;
+            // A picture's own size (an SVG with only a viewBox has none: taken as square).
+            let iw = image.naturalWidth || 512, ih = image.naturalHeight || 512;
+            let quarter = Math.round(((this.turn ?? 0) % 180 + 180) % 180) == 90;
+            let frames = 0;
+            let observer = scene.onBeforeRenderObservable.add(() => {
+                let found = GardenTexture.wornBy(scene, texture);
+                if (!found && ++frames < 600)
+                    return;
+                scene.onBeforeRenderObservable.remove(observer);
+                if (this.fitting?.observer == observer)
+                    this.fitting = undefined;
+                if (this.texture != texture)
+                    return;
+                // The face's shape, across over up as the picture lies on it; with none found, the picture's own.
+                let aspect = found ? (quarter ? found.v / found.u : found.u / found.v) : iw / ih;
+                if (!isFinite(aspect) || aspect <= 0)
+                    aspect = iw / ih;
+                // The picture at its own size, but at least FIT_MIN (FIT_VECTOR for an SVG, which draws as
+                // sharp at any size and is often small: 150 px high, in Chrome, with only a viewBox), and the
+                // canvas at most FIT_MAX on its longer side.
+                let least = /\.svg([?#]|$)|^data:image\/svg/i.test(this.src.trim()) ? GardenTexture.FIT_VECTOR : GardenTexture.FIT_MIN;
+                let grow = Math.max(1, least / Math.max(iw, ih));
+                let pw = iw * grow, ph = ih * grow;
+                let cw = Math.max(pw, ph * aspect), ch = Math.max(ph, pw / aspect);
+                let shrink = Math.min(1, GardenTexture.FIT_MAX / Math.max(cw, ch));
+                cw = Math.max(1, Math.round(cw * shrink));
+                ch = Math.max(1, Math.round(ch * shrink));
+                // Whole: as large as fits the canvas, at the picture's shape.
+                let scale = Math.min(cw / iw, ch / ih);
+                try {
+                    paint(cw, ch, image, { width: iw * scale, height: ih * scale });
+                } catch (e) {
+                    console.warn(`<garden-texture fit>: "${this.src}" couldn't be drawn (${e}).`);
+                }
+                this.fitted = { width: cw, height: ch };
+            });
+            this.fitting = { scene, observer };
+        };
+        image.src = this.src;
+        this.fitted = undefined;
+        return texture;
+    }
+
+    /** With `fit`, the canvas the picture was drawn on, once it has been (for a test or a page to wait on). */
+    fitted?: { width: number; height: number };
+
+    /**
+     * Metres per unit of UV on the first mesh found wearing `texture` (or the submesh whose material
+     * does, in a multi-material room), as {@link metresPerUv}; null when none wears it yet.
+     */
+    static wornBy(scene: Scene, texture: Texture): { u: number; v: number } | null {
+        let wears = (material: any) => !!material && GardenTexture.slots.some(type => material[type + "Texture"] == texture);
+        for (let mesh of scene.meshes) {
+            let material: any = mesh.material;
+            if (!material || mesh.isDisposed())
+                continue;
+            let found: { u: number; v: number } | null = null;
+            if (material.subMaterials) {
+                for (let sub of mesh.subMeshes ?? [])
+                    if (wears(material.subMaterials[sub.materialIndex]) && (found = GardenTexture.metresPerUv(mesh, sub)))
+                        break;
+            } else if (wears(material))
+                found = GardenTexture.metresPerUv(mesh);
+            if (found)
+                return found;
+        }
+        return null;
     }
 
     /** `size` as metres across and up, or null when unset or not one or two numbers above 0. */
@@ -178,24 +331,9 @@ export class GardenTexture extends GardenElement {
         if (!size || !scene)
             return;
         let quarter = Math.round(((this.turn ?? 0) % 180 + 180) % 180) == 90;
-        let wears = (material: any) => !!material && GardenTexture.slots.some(type => material[type + "Texture"] == texture);
         let frames = 0;
         let observer = scene.onBeforeRenderObservable.add(() => {
-            let found: { u: number; v: number } | null = null;
-            for (let mesh of scene.meshes) {
-                let material: any = mesh.material;
-                if (!material || mesh.isDisposed())
-                    continue;
-                if (material.subMaterials)
-                    for (let sub of mesh.subMeshes ?? []) {
-                        if (wears(material.subMaterials[sub.materialIndex]) && (found = GardenTexture.metresPerUv(mesh, sub)))
-                            break;
-                    }
-                else if (wears(material))
-                    found = GardenTexture.metresPerUv(mesh);
-                if (found)
-                    break;
-            }
+            let found = GardenTexture.wornBy(scene, texture);
             if (found) {
                 texture.uScale = found.u / (quarter ? size!.up : size!.across);
                 texture.vScale = found.v / (quarter ? size!.across : size!.up);
