@@ -17,6 +17,7 @@ import { Vector3Convert } from "../Converters/Vector3Convert";
 import { GardenElement } from "../GardenElement";
 import { GardenMesh } from "../GardenMesh";
 import { tween } from "../Utils/tween";
+import { WaypointButtons } from "./WaypointButtons";
 
 /**
  * Flies the parent camera between a set of target elements when the user
@@ -74,6 +75,12 @@ export class GardenWaypoint extends GardenElement {
     @property({ converter: (v: string | null) => v !== "false" }) keys: boolean = true;
     /** After the last stop, the first (and before the first, the last); `"false"`: the order has ends. */
     @property({ converter: (v: string | null) => v !== "false" }) loop: boolean = true;
+    /** Big Previous and Next buttons on the screen, as a deck's ‹ › (bare or `"true"`; `"false"` or absent: none). */
+    @property({ converter: (v: string | null) => v != null && v !== "false" }) buttons: boolean = false;
+    /** The on-screen buttons, while built with `buttons`. */
+    stepButtons: WaypointButtons | null = null;
+    /** How many stops the order has (0 until built). */
+    get stopCount() { return Array.isArray(this.waypoints) ? this.waypoints.length : 0; }
     index: number = 0;
     prevWaypoint: GardenMesh;
     /** How far the look-and-hold reticle has filled, 0 to 1 (for tests and UIs). */
@@ -173,6 +180,9 @@ export class GardenWaypoint extends GardenElement {
             });
 
             this.buildMarkers();
+            const camera = (<any>this.parentElement)?.camera as Camera | undefined;
+            if (this.buttons && camera)
+                this.stepButtons = new WaypointButtons(document.body, this, camera, scene);
             const frame = scene.onBeforeRenderObservable.add(() => this.onFrame());
             this.built = { scene, pointer, frame };
         } finally {
@@ -195,6 +205,8 @@ export class GardenWaypoint extends GardenElement {
         scene.onPointerObservable.remove(this.built.pointer);
         scene.onBeforeRenderObservable.remove(this.built.frame);
         this.built = null;
+        this.stepButtons?.dispose();
+        this.stepButtons = null;
         for (const m of [...this.markers, ...this.domes.values()])
             if (!m.isDisposed()) m.dispose(false, true);
         this.markers = [];
@@ -323,6 +335,7 @@ export class GardenWaypoint extends GardenElement {
             }
         }, () => wp.getPosition(), this.lookPointOf(wp));
         this.index = index;
+        this.stepButtons?.update();
         this.placeNextRing();
         this.showPanorama(wp, GardenWaypoint.PanoramaFade);
         this.dispatchEvent(new CustomEvent("waypoint-changed", { detail: { index }, bubbles: true, composed: true }));
@@ -482,6 +495,7 @@ export class GardenWaypoint extends GardenElement {
     }
 
     private end(direction: 1 | -1) {
+        if (direction > 0) this.stepButtons?.showEnd();
         this.dispatchEvent(new CustomEvent("waypoint-end", { detail: { index: this.index, direction }, bubbles: true, composed: true }));
     }
 }
