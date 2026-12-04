@@ -356,7 +356,7 @@ export class GardenWaypoint extends GardenElement {
         // Out of the stop's orbit first (if joined), so the fly starts from the camera's world position.
         if ('leave' in wp) (<any>wp).leave(camera);
         // A host may have moved it this frame: the world matrix (globalPosition) is only redone at render.
-        camera.computeWorldMatrix(true);
+        camera.computeWorldMatrix();
         const from = camera.globalPosition.clone();
         this.moveToPosition(wp.getPosition(), () => {
             if ('enter' in wp) (<any>wp).enter(camera);
