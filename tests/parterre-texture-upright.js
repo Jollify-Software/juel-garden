@@ -10,6 +10,7 @@ function png(){const T=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k
 
 const PLAN=`<svg xmlns="http://www.w3.org/2000/svg">
 <rect data-fixture="room" data-id="a" x="0" y="0" width="100" height="100" data-walls-texture="p.png"/>
+<rect data-fixture="room" data-id="r" x="0" y="500" width="100" height="100" data-walls-texture="p.png" data-walls-repeat="1"/>
 <circle data-fixture="room" data-id="c" cx="300" cy="50" r="50" data-walls-texture="p.png"/>
 <polygon data-fixture="room" data-id="s" points="500,0 600,0 600,100 500,100 480,50" data-walls-texture="p.png"/>
 <rect data-fixture="wall" data-id="wh" x="0" y="300" width="100" height="4" data-walls-texture="p.png"/>
@@ -27,7 +28,7 @@ const bad=[];const probe=async(name,from,mid,want,narrow)=>{const r=await page.e
  const dy=Math.round(h*.12),dx=Math.round(w*(rv||.12));return{up:await g(w>>1,(h>>1)+dy),down:await g(w>>1,(h>>1)-dy),left:await g((w>>1)-dx,h>>1),right:await g((w>>1)+dx,h>>1)}},[from,mid,narrow]);
  const kind=c=>c[0]>c[1]?'TOP':'BOTTOM';const side=c=>c[2]>60?'RIGHT':'LEFT';
  const upright=kind(r.up)=='TOP'&&kind(r.down)=='BOTTOM';const sideways=kind(r.left)!=kind(r.right);
- const along=side(r.left)!=side(r.right)&&!sideways;const strip=upright&&side(r.left)==side(r.right);const ok=want=='along'?along:want=='strip'?strip:upright;if(!ok)bad.push(name);console.log(`${ok?'PASS':'FAIL'}  ${name}: ${want=='along'?'its width runs along the wall':want=='strip'?'upright, a strip of the picture, not a squeezed copy':'upright'}  -- above ${kind(r.up)} below ${kind(r.down)}, left ${kind(r.left)} ${side(r.left)}, right ${kind(r.right)} ${side(r.right)}`);};
+ const along=side(r.left)!=side(r.right)&&!sideways;const strip=upright&&side(r.left)==side(r.right);const plain=[r.up,r.down,r.left,r.right].every(c=>Math.max(...c)-Math.min(...c)<40);const ok=want=='along'?along:want=='strip'?strip:want=='wall'?plain:upright;if(!ok)bad.push(name);console.log(`${ok?'PASS':'FAIL'}  ${name}: ${want=='along'?'its width runs along the wall':want=='strip'?'upright, a strip of the picture, not a squeezed copy':want=='wall'?'plain wall, no sliver of the picture':'upright'}  -- above ${kind(r.up)} below ${kind(r.down)}, left ${kind(r.left)} ${side(r.left)}, right ${kind(r.right)} ${side(r.right)}`);};
 const at=id=>page.evaluate(id=>document.getElementById(id).getAttribute('position').split(' ').map(Number),id);
 const[ax,ay,az]=await at('a');const Y=1.5;
 await probe('box north',[ax,ay+Y,az],[ax,ay+Y,az+5]);await probe('box south',[ax,ay+Y,az],[ax,ay+Y,az-5]);await probe('box east',[ax,ay+Y,az],[ax+5,ay+Y,az]);await probe('box west',[ax,ay+Y,az],[ax-5,ay+Y,az]);
@@ -35,7 +36,10 @@ await probe('box north',[ax,ay+Y,az],[ax,ay+Y,az+5]);await probe('box south',[ax
 await probe('box north from outside',[ax,ay+Y,az+10],[ax,ay+Y,az+5]);await probe('box south from outside',[ax,ay+Y,az-10],[ax,ay+Y,az-5]);await probe('box east from outside',[ax+10,ay+Y,az],[ax+5,ay+Y,az]);await probe('box west from outside',[ax-10,ay+Y,az],[ax-5,ay+Y,az]);
 // A wall's narrow end (0.2 m thick) seen from outside, 1.5 m off, sampled 3% either side of its middle: it shows a
 // strip of the picture at the picture's own size, not the whole picture squeezed into 0.2 m (W10.2, Sue's slivers).
-const T=0.1;await probe('box north wall, east end',[ax+6.5,ay+Y,az+5-T],[ax+5,ay+Y,az+5-T],'strip',.03);await probe('box south wall, west end',[ax-6.5,ay+Y,az-5+T],[ax-5,ay+Y,az-5+T],'strip',.03);
+// Room "r" stretches its picture over each wall (-repeat 1), as every box room did before QUESTIONS §73 Q4;
+// room "a" shows it once (Parterre's <garden-texture fit>), whole and centred, so its ends are plain wall.
+const T=0.1;const[rx,ry,rz]=await at('r');await probe('box north wall, east end (stretched)',[rx+6.5,ry+Y,rz+5-T],[rx+5,ry+Y,rz+5-T],'strip',.03);await probe('box south wall, west end (stretched)',[rx-6.5,ry+Y,rz-5+T],[rx-5,ry+Y,rz-5+T],'strip',.03);
+await probe('box north wall, east end (fit)',[ax+6.5,ay+Y,az+5-T],[ax+5,ay+Y,az+5-T],'wall',.03);await probe('box south wall, west end (fit)',[ax-6.5,ay+Y,az-5+T],[ax-5,ay+Y,az-5+T],'wall',.03);
 const[cx,cy,cz]=await at('c');await probe('rotunda',[cx,cy+Y,cz],[cx+5,cy+Y,cz],'along');
 // A polygon room's wall repeats an unsized picture every metre, so it is read from 2 m off, where the samples
 // (1.3 m and 1.7 m up) fall inside one copy. From its middle they fell at 0.9 m and 2.1 m, in two copies, and an
