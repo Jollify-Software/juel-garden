@@ -65,6 +65,7 @@
     "test:boolean": "node tests/boolean.js",
     "test:canvas": "node tests/canvas.js",
     "test:html-quiz": "node tests/html-quiz.js",
+    "test:canvas-lighting": "node tests/canvas-lighting.js",
     "test:replicate": "node tests/replicate.js",
     "test:torus-knot-replicate": "node tests/torus-knot-replicate.js",
     "test:action": "node tests/action.js",
