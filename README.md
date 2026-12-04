@@ -48,13 +48,16 @@ hides it); `next()`, `previous()` and `go(index)` fly along the order and fire
 to the previous one, which is what presentation clickers send, so a published scene works with one
 (in an iframe, while the iframe has focus); keys typed into a form field or editable text, or with
 Ctrl/Alt/Meta held, are left alone, and `keys="false"` turns it off.
+After the last stop Next goes round to the first; **`loop="false"`** gives the order ends instead: Next
+on the last stop and Previous on the first stay put and fire `waypoint-end` (`{ index, direction }`,
+1 past the last, -1 before the first), so the page can say "The end", and the last stop has no ring.
 A stop that moves (one with `orbit`) is followed during the fly, so you land on it and ride its orbit.
 A stop with **`panorama`** (a 360° photo, equirectangular 2:1) puts that photo all round you while
 you're on it: it fades in as you set off for the stop and out as you leave for one without it, behind
 the ground and the other stops (they stay in front, so look-and-hold still finds them); `panoramaShown`
 is the one on show. The photo is the URL as written, so same-origin or CORS-enabled (a Jollify VR
 presentation's photo scene, `![scene](photos/beach.jpg)`).
-Tests: `node tests/waypoint-dwell.js`, `node tests/waypoint-orbit.js`, `node tests/waypoint-keys.js`, `node tests/waypoint-panorama.js`.  
+Tests: `node tests/waypoint-dwell.js`, `node tests/waypoint-orbit.js`, `node tests/waypoint-keys.js`, `node tests/waypoint-end.js`, `node tests/waypoint-panorama.js`.  
 A stop can circle something: give it `orbit` (and `orbit-angle`, radians per frame) inside the
 element it goes round. Its `position` stays world-space (height included), and a
 `<garden-mesh-model>` parent is waited for until its file has loaded. Test: `node tests/orbit.js`.  

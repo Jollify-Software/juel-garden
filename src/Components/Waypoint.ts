@@ -54,7 +54,10 @@ import { tween } from "../Utils/tween";
  *
  * Methods: {@link next} and {@link previous} fly along the order;
  * {@link go} flies to a stop by its index. Each move fires
- * `waypoint-changed` with `{ index }`.
+ * `waypoint-changed` with `{ index }`. With `loop="false"` the order has ends: Next on
+ * the last stop and Previous on the first stay put and fire `waypoint-end` with
+ * `{ index, direction }` (1 past the last, -1 before the first), so a host page can say
+ * "The end"; the next-stop ring isn't shown on the last stop.
  *
  * @category Components
  */
@@ -69,6 +72,8 @@ export class GardenWaypoint extends GardenElement {
     @property({ attribute: "highlight-next", converter: (v: string | null) => v !== "false" }) highlightNext: boolean = true;
     /** PageDown/ArrowRight: next stop, PageUp/ArrowLeft: previous (presentation clickers). */
     @property({ converter: (v: string | null) => v !== "false" }) keys: boolean = true;
+    /** After the last stop, the first (and before the first, the last); `"false"`: the order has ends. */
+    @property({ converter: (v: string | null) => v !== "false" }) loop: boolean = true;
     index: number = 0;
     prevWaypoint: GardenMesh;
     /** How far the look-and-hold reticle has filled, 0 to 1 (for tests and UIs). */
@@ -263,7 +268,7 @@ export class GardenWaypoint extends GardenElement {
     private placeNextRing() {
         if (!this.nextRing || !this.waypoints?.length) return;
         const next = this.waypoints[(this.index + 1) % this.waypoints.length];
-        this.nextRing.setEnabled(this.waypoints.length > 1);
+        this.nextRing.setEnabled(this.waypoints.length > 1 && (this.loop || this.index < this.waypoints.length - 1));
         this.nextRing.position = next.getPosition().add(new Vector3(0, 0.05, 0));
     }
 
@@ -462,15 +467,21 @@ export class GardenWaypoint extends GardenElement {
         camera.setTarget(level ? new Vector3(at.x, at.y, at.z + 1) : Vector3.Zero());
     }
 
-    /** Flies to the next stop in order (after the last, the first). */
+    /** Flies to the next stop in order (after the last, the first; with `loop="false"`, stays and fires `waypoint-end`). */
     next() {
         if (!this.waypoints?.length) return;
+        if (!this.loop && this.index >= this.waypoints.length - 1) return this.end(1);
         this.go((this.index + 1) % this.waypoints.length);
     }
 
-    /** Flies to the previous stop in order (before the first, the last). */
+    /** Flies to the previous stop in order (before the first, the last; with `loop="false"`, stays and fires `waypoint-end`). */
     previous() {
         if (!this.waypoints?.length) return;
+        if (!this.loop && this.index <= 0) return this.end(-1);
         this.go((this.index - 1 + this.waypoints.length) % this.waypoints.length);
+    }
+
+    private end(direction: 1 | -1) {
+        this.dispatchEvent(new CustomEvent("waypoint-end", { detail: { index: this.index, direction }, bubbles: true, composed: true }));
     }
 }
