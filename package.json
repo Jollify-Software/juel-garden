@@ -75,6 +75,7 @@
     "test:waypoint-panorama": "node tests/waypoint-panorama.js",
     "test:waypoint-back": "node tests/waypoint-back.js",
     "test:waypoint-back-button": "node tests/waypoint-back-button.js",
+    "test:waypoint-arrows": "node tests/waypoint-arrows.js",
     "test:opening": "node tests/opening.js",
     "test:doorways": "node tests/doorways.js",
     "test:wall-thickness": "node tests/wall-thickness.js",
