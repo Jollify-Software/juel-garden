@@ -6,6 +6,12 @@ import type { Scene } from "@babylonjs/core/scene";
 export interface WaypointStepper {
     next(): void;
     previous(): void;
+    /** Back to the current stop's view (after a drag turned it away). */
+    back(): void;
+    /** Whether a drag has turned the view away from the current stop's `look-at`. */
+    turnedAway(): boolean;
+    /** The words on the turn-back button. */
+    readonly backLabel: string;
     readonly index: number;
     readonly loop: boolean;
     readonly stopCount: number;
@@ -17,13 +23,17 @@ export interface WaypointStepper {
  * white on a dark disc so they read on a pale wall and against the sky. Each takes its own press, so the
  * scene doesn't read it as a tap on a stop or the start of a look. With `loop="false"`, Previous on the
  * first stop and Next on the last are shown faded (and say so to a screen reader), and Next there shows
- * "The end" for a moment. Hidden while another camera is active, which is how they go away in a headset.
+ * "The end" for a moment. When a drag has turned the view away from the stop's `look-at`, a third button at the
+ * bottom middle, "Back to the card" (`back-label`), turns it back. Hidden while another camera is active,
+ * which is how they go away in a headset.
  *
  * @category Components
  */
 export class WaypointButtons {
     readonly previous: HTMLButtonElement;
     readonly next: HTMLButtonElement;
+    /** "Back to the card": shown while the view has turned away from the stop's `look-at`. */
+    readonly back: HTMLButtonElement;
     /** "The end", shown for a moment after Next on the last stop. */
     readonly note: HTMLDivElement;
     private observer: Observer<Scene>;
@@ -32,6 +42,11 @@ export class WaypointButtons {
     constructor(host: HTMLElement, private stepper: WaypointStepper, private camera: Camera, private scene: Scene) {
         this.previous = this.button(host, "previous", "Previous", "left:16px", "M15 5l-7 7 7 7", () => stepper.previous());
         this.next = this.button(host, "next", "Next", "right:16px", "M9 5l7 7-7 7", () => stepper.next());
+        this.back = this.button(host, "back", stepper.backLabel, "left:50%", "", () => stepper.back());
+        // A pill with words at the bottom middle, not a disc at the side.
+        Object.assign(this.back.style, { top: "auto", bottom: "24px", transform: "translateX(-50%)", width: "auto", height: "48px",
+            padding: "0 20px", borderRadius: "24px", font: "600 18px/1 system-ui,sans-serif", display: "none" });
+        this.back.textContent = stepper.backLabel;
         let note = this.note = document.createElement("div");
         note.className = "garden-waypoint-end";
         note.setAttribute("role", "status");
@@ -84,9 +99,12 @@ export class WaypointButtons {
     }
 
     private show() {
-        let display = this.scene.activeCamera == this.camera ? "flex" : "none";
+        let ours = this.scene.activeCamera == this.camera;
+        let display = ours ? "flex" : "none";
         for (const b of [this.previous, this.next])
             if (b.style.display != display) b.style.display = display;
+        let back = ours && this.stepper.turnedAway() ? "flex" : "none";
+        if (this.back.style.display != back) this.back.style.display = back;
     }
 
     dispose() {
@@ -94,6 +112,7 @@ export class WaypointButtons {
         this.scene.onBeforeRenderObservable.remove(this.observer);
         this.previous.remove();
         this.next.remove();
+        this.back.remove();
         this.note.remove();
     }
 }

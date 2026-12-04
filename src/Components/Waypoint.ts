@@ -78,6 +78,8 @@ export class GardenWaypoint extends GardenElement {
     @property({ converter: (v: string | null) => v !== "false" }) loop: boolean = true;
     /** Big Previous and Next buttons on the screen, as a deck's ‹ › (bare or `"true"`; `"false"` or absent: none). */
     @property({ converter: (v: string | null) => v != null && v !== "false" }) buttons: boolean = false;
+    /** With `buttons`, the words on the button that turns you back to the stop's `look-at` after a drag has turned the view away. */
+    @property({ attribute: "back-label" }) backLabel: string = "Back to the card";
     /** The on-screen buttons, while built with `buttons`. */
     stepButtons: WaypointButtons | null = null;
     /** How many stops the order has (0 until built). */
@@ -365,6 +367,26 @@ export class GardenWaypoint extends GardenElement {
         this.showPanorama(wp, GardenWaypoint.PanoramaFade);
         this.dispatchEvent(new CustomEvent("waypoint-changed", { detail: { index: this.index }, bubbles: true, composed: true }));
     }
+
+    /**
+     * Whether the view has turned well away (over {@link TurnedAwayDegrees}) from the current stop's
+     * `look-at`, and isn't flying: a drag has looked round. False for a stop without `look-at`. The
+     * on-screen buttons show "Back to the card" ({@link backLabel}) then, which calls {@link back}.
+     */
+    turnedAway(): boolean {
+        if (!Array.isArray(this.waypoints) || !this.waypoints.length) return false;
+        const wp = this.waypoints[this.index];
+        const look = wp && this.lookPointOf(wp);
+        const camera = (<any>this.parentElement)?.camera as Camera | undefined;
+        if (!look || !camera) return false;
+        if (this.getScene().getAnimatableByTarget(camera)) return false; // flying (and turning) to a stop
+        camera.computeWorldMatrix();
+        const to = look.subtract(camera.globalPosition);
+        if (to.lengthSquared() < 1e-6) return false;
+        return Vector3.Dot(camera.getForwardRay(1).direction, to.normalize()) < Math.cos(GardenWaypoint.TurnedAwayDegrees * Math.PI / 180);
+    }
+    /** How far (degrees) the view turns from a stop's `look-at` before "Back to the card" shows. */
+    static readonly TurnedAwayDegrees = 40;
 
     /**
      * Flies the camera from the current stop (or `from`, a world position) to `position` (plus
