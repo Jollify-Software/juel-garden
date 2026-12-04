@@ -714,6 +714,39 @@ styled by the page's CSS like any other element (`npm run test:html-texture`):
   corners and cut-outs show the scene through.
 - `html-unlit`: the content shows in its own colours whatever the lights.
 
+- `html-input`: taps reach the content. A tap, click or headset controller trigger on the surface (down and up
+  again in place, so a drag to look round isn't one) dispatches a `click` on the element drawn there, and the mesh
+  element fires `garden-html-click` (`HtmlInput`).
+
+**A quiz on a card** (`html-input`, `npm run test:html-quiz`): a `.garden-quiz` in the content is a
+choose-the-answer question, the way Parterre writes a Jollify VR presentation's `::: quiz`:
+
+```html
+<garden-plane width="1.8" height="1.2" texture="html" html-size="960 640" html-unlit html-input>
+  <div class="card"><div class="garden-quiz" data-answer="1"><p>Which planet is the largest?</p>
+    <ol class="garden-quiz-choices"><li>Mars</li><li>Jupiter</li><li>Venus</li></ol>
+    <p class="garden-quiz-check">Check</p><p class="garden-quiz-result"></p>
+    <blockquote class="garden-quiz-why">More than twice the others together.</blockquote></div></div>
+</garden-plane>
+```
+
+`data-answer` is the right choices, 0-based (several: each is ticked or not, right only when exactly those are). The
+answer stays hidden until checked: then the choices get `right` / `wrong`, the quiz `checked` and `is-right` or
+`is-wrong`, the result line says so, the explanation shows, and the button says "Try again". Chosen choices have
+`chosen`; the keys' highlight is `at`. The mesh element fires `garden-quiz-checked` (`{ right, chosen }`). A default
+look comes with it, all in `:where()`, so the page's own rules win.
+
+It is answered by a tap (or pointer, or controller ray) on a choice and then on Check, or with **one key**, for
+switch users: Space and Enter do the same, so either alone is enough. A **short press** moves the highlight along
+the choices, then Check, then round again; a **held press** (600 ms, `HtmlQuiz.holdMs`, or `data-hold` on the quiz)
+does what the highlight is on: chooses that choice (with one right answer the highlight then goes to Check), checks,
+or tries again. It acts when the time is up, while the key is still down, and the key's repeats are ignored. So a
+single switch answers with press, press, hold, hold. Step-and-hold was chosen over automatic scanning (the highlight
+moving by itself, a press choosing), which punishes slow reactions and races the speaker, and over two keys (one to
+move, one to choose), which leaves out someone with one switch. The keys work the quiz whose card the camera faces
+within 6 scene units (`HtmlQuiz.reach`): a VR stop's card ahead of you. Anywhere else, Space and Enter are left
+alone, as are keys typed in a field or on a focused button, or pressed with Ctrl, Alt or Meta.
+
 The content moves into a hidden `<div class="garden-html-host">` at the top of `<body>` (inside
 the scene it would push the canvas down), so select it by its own classes, not through the
 `garden-*` element. Editing it redraws the texture (debounced); after a stylesheet change call

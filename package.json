@@ -64,6 +64,7 @@
     "test:lean": "npm run build:lean && node tests/examples.js --lean",
     "test:boolean": "node tests/boolean.js",
     "test:canvas": "node tests/canvas.js",
+    "test:html-quiz": "node tests/html-quiz.js",
     "test:replicate": "node tests/replicate.js",
     "test:torus-knot-replicate": "node tests/torus-knot-replicate.js",
     "test:action": "node tests/action.js",
