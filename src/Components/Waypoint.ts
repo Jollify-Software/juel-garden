@@ -54,7 +54,8 @@ import { WaypointButtons } from "./WaypointButtons";
  * panels; its first automatic platform is at the origin).
  *
  * Methods: {@link next} and {@link previous} fly along the order;
- * {@link go} flies to a stop by its index. Each move fires
+ * {@link go} flies to a stop by its index; {@link back} flies to the stop you're on again,
+ * from wherever the camera has been moved. Each move fires
  * `waypoint-changed` with `{ index }`. With `loop="false"` the order has ends: Next on
  * the last stop and Previous on the first stay put and fire `waypoint-end` with
  * `{ index, direction }` (1 past the last, -1 before the first), so a host page can say
@@ -342,11 +343,36 @@ export class GardenWaypoint extends GardenElement {
     }
 
     /**
-     * Flies the camera from the current stop to `position` (plus `offset`). With `follow`, the
-     * end of the fly is moved to `follow()` every frame, so a stop that moves while you fly (an
-     * orbiting platform) is where you land, not where it was when the fly began.
+     * Flies back to the stop you're on, from wherever the camera is now (a host page looked from
+     * above, or a drag turned it away), facing the stop's `look-at` again. At the start that is the
+     * first stop, so a host's "Next" from its own view can begin the show there rather than skip it.
+     * Fires `waypoint-changed` as {@link go} does.
      */
-    moveToPosition(position: Vector3, onComplete?: () => void, follow?: () => Vector3 | undefined, lookAt?: Vector3) {
+    back() {
+        if (!Array.isArray(this.waypoints) || !this.waypoints.length) return;
+        const wp = this.waypoints[this.index];
+        const camera = <Camera>(<any>this.parentElement).camera;
+        if (!wp || !camera) return;
+        // Out of the stop's orbit first (if joined), so the fly starts from the camera's world position.
+        if ('leave' in wp) (<any>wp).leave(camera);
+        // A host may have moved it this frame: the world matrix (globalPosition) is only redone at render.
+        camera.computeWorldMatrix(true);
+        const from = camera.globalPosition.clone();
+        this.moveToPosition(wp.getPosition(), () => {
+            if ('enter' in wp) (<any>wp).enter(camera);
+        }, () => wp.getPosition(), this.lookPointOf(wp), from);
+        this.stepButtons?.update();
+        this.showPanorama(wp, GardenWaypoint.PanoramaFade);
+        this.dispatchEvent(new CustomEvent("waypoint-changed", { detail: { index: this.index }, bubbles: true, composed: true }));
+    }
+
+    /**
+     * Flies the camera from the current stop (or `from`, a world position) to `position` (plus
+     * `offset`). With `follow`, the end of the fly is moved to `follow()` every frame, so a stop
+     * that moves while you fly (an orbiting platform) is where you land, not where it was when
+     * the fly began.
+     */
+    moveToPosition(position: Vector3, onComplete?: () => void, follow?: () => Vector3 | undefined, lookAt?: Vector3, from?: Vector3) {
         let scene = this.getScene();
         let camera = (<Camera>(<any>this.parentElement).camera);
         // Unset `offset` means no offset, as in setPosition.
@@ -369,7 +395,7 @@ export class GardenWaypoint extends GardenElement {
         anime.setKeys([
             {
                 frame: 0,
-                value: this.waypoints[this.index].getPosition().add(offset)
+                value: from ?? this.waypoints[this.index].getPosition().add(offset)
             },
             {
                 frame: 100,
