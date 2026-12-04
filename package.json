@@ -73,6 +73,7 @@
     "test:html-texture": "node tests/html-texture.js",
     "test:waypoint-look": "node tests/waypoint-look.js",
     "test:waypoint-panorama": "node tests/waypoint-panorama.js",
+    "test:waypoint-back": "node tests/waypoint-back.js",
     "test:opening": "node tests/opening.js",
     "test:doorways": "node tests/doorways.js",
     "test:wall-thickness": "node tests/wall-thickness.js",

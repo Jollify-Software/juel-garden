@@ -54,13 +54,15 @@ on the last stop and Previous on the first stay put and fire `waypoint-end` (`{ 
 **`buttons`**: big Previous and Next buttons at the middle of the screen's left and right edges, as a deck's
 ‹ ›, for a show watched on a tablet with no keys; with `loop="false"` the one at an end is faded and Next on
 the last stop shows "The end" for a moment. Hidden while another camera is active (a headset).
+**`back()`** flies to the stop you're on again, from wherever the camera has been moved (a host page's look
+from above, or a drag); at the start that is the first stop, so a host's own "Next" can begin the show there.
 A stop that moves (one with `orbit`) is followed during the fly, so you land on it and ride its orbit.
 A stop with **`panorama`** (a 360° photo, equirectangular 2:1) puts that photo all round you while
 you're on it: it fades in as you set off for the stop and out as you leave for one without it, behind
 the ground and the other stops (they stay in front, so look-and-hold still finds them); `panoramaShown`
 is the one on show. The photo is the URL as written, so same-origin or CORS-enabled (a Jollify VR
 presentation's photo scene, `![scene](photos/beach.jpg)`).
-Tests: `node tests/waypoint-dwell.js`, `node tests/waypoint-orbit.js`, `node tests/waypoint-keys.js`, `node tests/waypoint-end.js`, `node tests/waypoint-buttons.js`, `node tests/waypoint-panorama.js`.  
+Tests: `node tests/waypoint-dwell.js`, `node tests/waypoint-orbit.js`, `node tests/waypoint-keys.js`, `node tests/waypoint-end.js`, `node tests/waypoint-buttons.js`, `node tests/waypoint-back.js`, `node tests/waypoint-panorama.js`.  
 A stop can circle something: give it `orbit` (and `orbit-angle`, radians per frame) inside the
 element it goes round. Its `position` stays world-space (height included), and a
 `<garden-mesh-model>` parent is waited for until its file has loaded. Test: `node tests/orbit.js`.  
