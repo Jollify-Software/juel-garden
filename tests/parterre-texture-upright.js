@@ -37,7 +37,11 @@ await probe('box north from outside',[ax,ay+Y,az+10],[ax,ay+Y,az+5]);await probe
 // strip of the picture at the picture's own size, not the whole picture squeezed into 0.2 m (W10.2, Sue's slivers).
 const T=0.1;await probe('box north wall, east end',[ax+6.5,ay+Y,az+5-T],[ax+5,ay+Y,az+5-T],'strip',.03);await probe('box south wall, west end',[ax-6.5,ay+Y,az-5+T],[ax-5,ay+Y,az-5+T],'strip',.03);
 const[cx,cy,cz]=await at('c');await probe('rotunda',[cx,cy+Y,cz],[cx+5,cy+Y,cz],'along');
-const[sx,sy,sz]=await at('s');await probe('polygon',[sx,sy+Y,sz],[sx+6,sy+Y,sz]);
+// A polygon room's wall repeats an unsized picture every metre, so it is read from 2 m off, where the samples
+// (1.3 m and 1.7 m up) fall inside one copy. From its middle they fell at 0.9 m and 2.1 m, in two copies, and an
+// upside-down picture read upright (W10.2).
+const[sx,sy,sz]=await at('s');await probe('polygon east, inside',[sx+3.5,sy+Y,sz],[sx+6,sy+Y,sz]);await probe('polygon north, inside',[sx,sy+Y,sz+3],[sx,sy+Y,sz+5]);await probe('polygon south, inside',[sx,sy+Y,sz-3],[sx,sy+Y,sz-5]);
+await probe('polygon north, outside',[sx,sy+Y,sz+7],[sx,sy+Y,sz+5]);await probe('polygon south, outside',[sx,sy+Y,sz-7],[sx,sy+Y,sz-5]);await probe('polygon east, outside',[sx+8,sy+Y,sz],[sx+6,sy+Y,sz]);
 const wh=await at('wh');await probe('wall box e-w',[wh[0],wh[1],wh[2]-5],[wh[0],wh[1],wh[2]]);const wv=await at('wv');await probe('wall box n-s',[wv[0]-5,wv[1],wv[2]],[wv[0],wv[1],wv[2]]);
 const pts=id=>page.evaluate(id=>document.getElementById(id).getAttribute('points').split(',').map(p=>p.trim().split(' ').map(Number)),id);
 const ph=await pts('ph');const pm=[(ph[0][0]+ph[1][0])/2,ph[0][1]+1.5,ph[0][2]];await probe('path wall e-w',[pm[0],pm[1],pm[2]-5],pm,'along');const pv=await pts('pv');const vm=[pv[0][0],pv[0][1]+1.5,(pv[0][2]+pv[1][2])/2];await probe('path wall n-s',[vm[0]-5,vm[1],vm[2]],vm,'along');
