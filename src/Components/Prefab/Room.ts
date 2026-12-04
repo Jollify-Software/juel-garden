@@ -156,6 +156,15 @@ export class GardenRoom extends GardenMesh {
 
     @property({ type: Boolean, attribute: "debug-colors" }) debugColors = false;
 
+    /**
+     * A box room only: lay a picture on each of the four walls the same way up on both its
+     * faces, so a sign reads upright from inside the room and from outside it (Babylon's
+     * `wrap` box). Off, Babylon's default box turns it on the outer face of the north and
+     * south walls and on the x faces, and old pages (with their `<garden-texture turn>`)
+     * stay as they were. Parterre sets it.
+     */
+    @property({ type: Boolean, attribute: "walls-upright" }) wallsUpright = false;
+
     // Deliberately left undefined unless the attribute is actually present, so
     // updated() can fall back to whichever palette `debug-colors` selects -- a
     // field initializer would bake in the neutral palette before that flag is read.
@@ -290,7 +299,8 @@ export class GardenRoom extends GardenMesh {
         let wallN = MeshBuilder.CreateBox("wall-north", {
             width: this.width,
             height: this.height - this.thickness,
-            depth: wt
+            depth: wt,
+            wrap: this.wallsUpright
         }, scene);
         wallN.position = new Vector3(0, hh, (this.depth / 2) - (wt / 2));
         wallN.material = this.matte("mat-north", colors.north, scene);
@@ -298,7 +308,8 @@ export class GardenRoom extends GardenMesh {
         let wallE = MeshBuilder.CreateBox("wall-east", {
             width: wt,
             height: this.height - this.thickness,
-            depth: this.depth - dt
+            depth: this.depth - dt,
+            wrap: this.wallsUpright
         }, scene);
         wallE.position = new Vector3((this.width / 2) - (wt / 2), hh, 0);
         wallE.material = this.matte("mat-east", colors.east, scene);
@@ -306,7 +317,8 @@ export class GardenRoom extends GardenMesh {
         let wallS = MeshBuilder.CreateBox("wall-south", {
             width: this.width,
             height: this.height - this.thickness,
-            depth: wt
+            depth: wt,
+            wrap: this.wallsUpright
         }, scene);
         wallS.position = new Vector3(0, hh, -(this.depth / 2) + (wt / 2));
         wallS.material = this.matte("mat-south", colors.south, scene);
@@ -314,7 +326,8 @@ export class GardenRoom extends GardenMesh {
         let wallW = MeshBuilder.CreateBox("wall-west", {
             width: wt,
             height: this.height - this.thickness,
-            depth: this.depth - dt
+            depth: this.depth - dt,
+            wrap: this.wallsUpright
         }, scene);
         wallW.position = new Vector3(-(this.width / 2) + (wt / 2), hh, 0);
         wallW.material = this.matte("mat-west", colors.west, scene);

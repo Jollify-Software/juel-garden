@@ -31,6 +31,8 @@ const bad=[];const probe=async(name,from,mid,want)=>{const r=await page.evaluate
 const at=id=>page.evaluate(id=>document.getElementById(id).getAttribute('position').split(' ').map(Number),id);
 const[ax,ay,az]=await at('a');const Y=1.5;
 await probe('box north',[ax,ay+Y,az],[ax,ay+Y,az+5]);await probe('box south',[ax,ay+Y,az],[ax,ay+Y,az-5]);await probe('box east',[ax,ay+Y,az],[ax+5,ay+Y,az]);await probe('box west',[ax,ay+Y,az],[ax-5,ay+Y,az]);
+// The same walls from outside, 5 m off each (a stand's sign seen from the aisle, W10.2).
+await probe('box north from outside',[ax,ay+Y,az+10],[ax,ay+Y,az+5]);await probe('box south from outside',[ax,ay+Y,az-10],[ax,ay+Y,az-5]);await probe('box east from outside',[ax+10,ay+Y,az],[ax+5,ay+Y,az]);await probe('box west from outside',[ax-10,ay+Y,az],[ax-5,ay+Y,az]);
 const[cx,cy,cz]=await at('c');await probe('rotunda',[cx,cy+Y,cz],[cx+5,cy+Y,cz],'along');
 const[sx,sy,sz]=await at('s');await probe('polygon',[sx,sy+Y,sz],[sx+6,sy+Y,sz]);
 const wh=await at('wh');await probe('wall box e-w',[wh[0],wh[1],wh[2]-5],[wh[0],wh[1],wh[2]]);const wv=await at('wv');await probe('wall box n-s',[wv[0]-5,wv[1],wv[2]],[wv[0],wv[1],wv[2]]);
