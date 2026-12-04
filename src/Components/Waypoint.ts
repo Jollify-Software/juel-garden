@@ -186,6 +186,13 @@ export class GardenWaypoint extends GardenElement {
             const camera = (<any>this.parentElement)?.camera as Camera | undefined;
             if (this.buttons && camera)
                 this.stepButtons = new WaypointButtons(document.body, this, camera, scene);
+            // ArrowLeft/ArrowRight are Previous/Next here: a free camera's own arrow keys would also step it
+            // sideways off its stop (a fast run of presses left the show looking at nothing, W9.2).
+            const free = camera as any;
+            if (this.keys && free && Array.isArray(free.keysLeft) && Array.isArray(free.keysRight)) {
+                free.keysLeft = free.keysLeft.filter((k: number) => k !== 37);
+                free.keysRight = free.keysRight.filter((k: number) => k !== 39);
+            }
             const frame = scene.onBeforeRenderObservable.add(() => this.onFrame());
             this.built = { scene, pointer, frame };
         } finally {
