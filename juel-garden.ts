@@ -19,6 +19,8 @@ export * from "./src/Characters/Gestures";
 export * from "./src/Characters/BoneSeat";
 export * from "./src/Characters/HeldProp";
 export * from "./src/Characters/Huddle";
+export * from "./src/HtmlInput";
+export * from "./src/HtmlQuiz";
 export * from "./src/Utils/worldPosition";
 export * from "./src/Utils/StandardMaterials";
 export * from "./src/Utils/PBRMaterials";

@@ -4,6 +4,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import html2canvas from "html2canvas";
 import { GardenElement } from "./GardenElement";
+import { HtmlInput } from "./HtmlInput";
 import type { GardenMesh } from "./GardenMesh";
 
 /** What an element's HTML texture is drawn from: its first light-DOM child, parked in a host under `<body>`. */
@@ -40,6 +41,9 @@ interface HtmlSource {
  *   shape), blended with the scene.
  * - `html-unlit` -- the surface ignores the scene's lights, so the content shows in its
  *   own colours whichever way it faces (a sign, a slide panel).
+ * - `html-input` -- taps on the surface reach the content (a `click` on the element drawn
+ *   there), and a quiz in it (`.garden-quiz`) can be answered by tap, pointer or one key:
+ *   see {@link "HtmlInput"!HtmlInput} and {@link "HtmlQuiz"!HtmlQuiz}.
  *
  * The element fires `garden-html-rendered` (detail `{ width, height }`, the texture's
  * size) after each draw. Draws are queued one at a time across the page, so a scene
@@ -193,6 +197,8 @@ export class HtmlTexture {
         this.texture.hasAlpha = transparent;
         this.texture.update(true, false, true);
         this.applyMaterial(transparent);
+        if (this.element.hasAttribute("html-input"))
+            HtmlInput.attach(this.element, source.content);
         this.element.dispatchEvent(new CustomEvent("garden-html-rendered", { detail: { width: textureWidth, height: textureHeight } }));
     }
 
