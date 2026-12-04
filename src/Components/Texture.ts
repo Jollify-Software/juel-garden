@@ -9,6 +9,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { customElement, property } from "lit/decorators.js";
 import { Vector3Convert } from "../Converters/Vector3Convert";
 import { GardenElement } from "../GardenElement";
+import { layWallFit, WallFit } from "../Utils/Mesh/wallFit";
 
 /**
  * A single texture slot on a <garden-material> parent, e.g.
@@ -37,8 +38,12 @@ import { GardenElement } from "../GardenElement";
  * round it, instead of stretched to the face. Drawn onto a canvas the face's shape (measured as
  * `size` is, {@link metresPerUv}) once the picture has loaded, so the edges round it are the
  * background, not the picture's edge pixels smeared. For a face whose UVs run 0..1 across it: a box's
- * (a `<garden-room walls-upright>` wall), a plane's, a swept wall's; not a polygon room's wall, laid
- * in metres. `size`, `u-scale` and `v-scale` win over it; without it nothing changes. See {@link fitPicture}.
+ * (a `<garden-room walls-upright>` wall), a plane's. On a wall whose element says how it lies
+ * (`wallFit`: a polygon or round room's walls, a room with `<garden-wall>` slots, a free-standing
+ * `<garden-wall>`, a `<garden-box wall>`), the picture is laid on the wall itself instead
+ * ({@link layWallFit}): centred on each face, inside and out, upright, at its own shape, as large as fits
+ * the face, with the background round it; `turn` does nothing there. `size`, `u-scale` and `v-scale` win
+ * over it; without it nothing changes. See {@link fitPicture}.
  *
  * @category Components
  */
@@ -167,7 +172,7 @@ export class GardenTexture extends GardenElement {
         // a picture drawn right to an edge would bleed into the other side.
         texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
         let background = (this.background ?? "").trim() || "white";
-        let paint = (width: number, height: number, image?: HTMLImageElement, picture?: { width: number; height: number }) => {
+        let paint = (width: number, height: number, image?: HTMLImageElement, picture?: { width: number; height: number }, at?: number) => {
             if (texture.getSize().width != width || texture.getSize().height != height)
                 texture.scaleTo(width, height);
             let ctx = texture.getContext() as CanvasRenderingContext2D;
@@ -175,7 +180,7 @@ export class GardenTexture extends GardenElement {
             ctx.fillRect(0, 0, width, height);
             if (image && picture) {
                 ctx.imageSmoothingEnabled = sampling != Texture.NEAREST_SAMPLINGMODE;
-                ctx.drawImage(image, (width - picture.width) / 2, (height - picture.height) / 2, picture.width, picture.height);
+                ctx.drawImage(image, at ?? (width - picture.width) / 2, at ?? (height - picture.height) / 2, picture.width, picture.height);
             }
             texture.update(invertY);
         };
@@ -199,26 +204,63 @@ export class GardenTexture extends GardenElement {
             // A picture's own size (an SVG with only a viewBox has none: taken as square).
             let iw = image.naturalWidth || 512, ih = image.naturalHeight || 512;
             let quarter = Math.round(((this.turn ?? 0) % 180 + 180) % 180) == 90;
+            // The picture at its own size, but at least FIT_MIN (FIT_VECTOR for an SVG, which draws as
+            // sharp at any size and is often small: 150 px high, in Chrome, with only a viewBox), and the
+            // canvas at most FIT_MAX on its longer side.
+            let least = /\.svg([?#]|$)|^data:image\/svg/i.test(this.src.trim()) ? GardenTexture.FIT_VECTOR : GardenTexture.FIT_MIN;
+            let grow = Math.max(1, least / Math.max(iw, ih));
+            let pw = iw * grow, ph = ih * grow;
             let frames = 0;
+            // A wall's mesh the picture was laid on ({@link layWallFit}), and the element that built it: a
+            // structure's cut replaces the mesh, and the picture is laid again on the new one.
+            let laid: { element: any; mesh: AbstractMesh; kU: number; kV: number } | null = null;
+            let lay = (mesh: AbstractMesh, element: any, kU: number, kV: number) => {
+                let fit: WallFit | null = element?.wallFit;
+                if (!fit)
+                    return;
+                let material: any = mesh.material;
+                layWallFit(mesh as any, fit, iw / ih, kU, kV, index =>
+                    GardenTexture.wears(material?.subMaterials ? material.subMaterials[index] : material, texture));
+                laid = { element, mesh, kU, kV };
+            };
             let observer = scene.onBeforeRenderObservable.add(() => {
-                let found = GardenTexture.wornBy(scene, texture);
+                if (this.texture != texture) {
+                    scene.onBeforeRenderObservable.remove(observer);
+                    return;
+                }
+                if (laid) {
+                    let mesh: AbstractMesh = laid.element.mesh;
+                    if (mesh && mesh != laid.mesh && !mesh.isDisposed() && GardenTexture.wornOn(mesh, texture))
+                        lay(mesh, laid.element, laid.kU, laid.kV);
+                    return;
+                }
+                let found = GardenTexture.wearer(scene, texture);
                 if (!found && ++frames < 600)
                     return;
+                let element = (<any>found?.mesh)?.element;
+                if (found && element?.wallFit) {
+                    // A wall: the picture with a border of background round it, laid on each of its faces
+                    // (layWallFit), upright of itself, so `turn` has nothing to do. Watched from here on.
+                    let border = Math.round(Math.max(pw, ph) / 8);
+                    let shrink = Math.min(1, GardenTexture.FIT_MAX / (Math.max(pw, ph) + 2 * border));
+                    let [w, h, b] = [pw, ph, border].map(n => Math.max(1, Math.round(n * shrink)));
+                    try {
+                        paint(w + 2 * b, h + 2 * b, image, { width: w, height: h }, b);
+                    } catch (e) {
+                        console.warn(`<garden-texture fit>: "${this.src}" couldn't be drawn (${e}).`);
+                    }
+                    texture.wAng = 0;
+                    lay(found.mesh, element, (w + 2 * b) / w, (h + 2 * b) / h);
+                    this.fitted = { width: w + 2 * b, height: h + 2 * b };
+                    return;
+                }
                 scene.onBeforeRenderObservable.remove(observer);
                 if (this.fitting?.observer == observer)
                     this.fitting = undefined;
-                if (this.texture != texture)
-                    return;
                 // The face's shape, across over up as the picture lies on it; with none found, the picture's own.
                 let aspect = found ? (quarter ? found.v / found.u : found.u / found.v) : iw / ih;
                 if (!isFinite(aspect) || aspect <= 0)
                     aspect = iw / ih;
-                // The picture at its own size, but at least FIT_MIN (FIT_VECTOR for an SVG, which draws as
-                // sharp at any size and is often small: 150 px high, in Chrome, with only a viewBox), and the
-                // canvas at most FIT_MAX on its longer side.
-                let least = /\.svg([?#]|$)|^data:image\/svg/i.test(this.src.trim()) ? GardenTexture.FIT_VECTOR : GardenTexture.FIT_MIN;
-                let grow = Math.max(1, least / Math.max(iw, ih));
-                let pw = iw * grow, ph = ih * grow;
                 let cw = Math.max(pw, ph * aspect), ch = Math.max(ph, pw / aspect);
                 let shrink = Math.min(1, GardenTexture.FIT_MAX / Math.max(cw, ch));
                 cw = Math.max(1, Math.round(cw * shrink));
@@ -247,7 +289,12 @@ export class GardenTexture extends GardenElement {
      * does, in a multi-material room), as {@link metresPerUv}; null when none wears it yet.
      */
     static wornBy(scene: Scene, texture: Texture): { u: number; v: number } | null {
-        let wears = (material: any) => !!material && GardenTexture.slots.some(type => material[type + "Texture"] == texture);
+        let found = GardenTexture.wearer(scene, texture);
+        return found ? { u: found.u, v: found.v } : null;
+    }
+
+    /** {@link wornBy}, with the mesh found. */
+    static wearer(scene: Scene, texture: Texture): { u: number; v: number; mesh: AbstractMesh } | null {
         for (let mesh of scene.meshes) {
             let material: any = mesh.material;
             if (!material || mesh.isDisposed())
@@ -255,14 +302,25 @@ export class GardenTexture extends GardenElement {
             let found: { u: number; v: number } | null = null;
             if (material.subMaterials) {
                 for (let sub of mesh.subMeshes ?? [])
-                    if (wears(material.subMaterials[sub.materialIndex]) && (found = GardenTexture.metresPerUv(mesh, sub)))
+                    if (GardenTexture.wears(material.subMaterials[sub.materialIndex], texture) && (found = GardenTexture.metresPerUv(mesh, sub)))
                         break;
-            } else if (wears(material))
+            } else if (GardenTexture.wears(material, texture))
                 found = GardenTexture.metresPerUv(mesh);
             if (found)
-                return found;
+                return { ...found, mesh };
         }
         return null;
+    }
+
+    /** Whether `material` has `texture` in one of its slots. */
+    static wears(material: any, texture: Texture): boolean {
+        return !!material && GardenTexture.slots.some(type => material[type + "Texture"] == texture);
+    }
+
+    /** Whether `mesh`'s material, or one of its submaterials, has `texture`. */
+    static wornOn(mesh: AbstractMesh, texture: Texture): boolean {
+        let material: any = mesh.material;
+        return material?.subMaterials ? material.subMaterials.some((m: any) => GardenTexture.wears(m, texture)) : GardenTexture.wears(material, texture);
     }
 
     /** `size` as metres across and up, or null when unset or not one or two numbers above 0. */
