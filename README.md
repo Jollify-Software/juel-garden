@@ -694,6 +694,20 @@ returns true from `handlesChanges`. A script or behaviour ties per-frame work to
 build with `element.observe(scene.onBeforeRenderObservable, fn)` or `element.whenDisposed(fn)`:
 it stops when the element rebuilds or goes.
 
+## Words on a surface (`<garden-canvas>`)
+
+`<garden-canvas>` draws text (or SVG) onto a `DynamicTexture`: on its own plane, or on its parent
+mesh's surface when it sits inside one (a sign on a `<garden-plane>`). `lighting="false"` makes it
+unlit, so it shows its own colours whichever way the scene's light falls: a sign's white words stay
+white and its card its own colour (lit, as without the attribute, they read grey). The same name as
+`<garden-material lighting="false">`; Parterre's room, door, column and unit signs use it
+(`npm run test:canvas-lighting`).
+
+```html
+<garden-plane width="2" height="0.5"><garden-canvas canvas="512 128" point="24 30" font="bold 56px sans-serif"
+    background="#264653" foreground="white" lighting="false">Gift shop</garden-canvas></garden-plane>
+```
+
 ## HTML on a surface (`texture="html"`)
 
 A mesh with `texture="html"` wears its first child element, rasterised with html2canvas and

@@ -2,6 +2,7 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector2 } from "@babylonjs/core/Maths/math.vector";
 import { customElement, property } from 'lit/decorators.js';
 import { Vector2Convert } from '../Converters/Vector2Convert';
@@ -17,7 +18,11 @@ import { GardenMesh } from "../GardenMesh";
  * Attributes: `content` (`"text"|"svg"`), `font`, `background`, `foreground`
  * (space-separated per-line colours for multi-line text), `point` (a
  * `Vector2` draw origin), `canvas` (a `Vector2` texture size, default
- * `512 256`). Text content is the element's own text/SVG markup.
+ * `512 256`), `lighting="false"` (unlit: the canvas shows its own colours
+ * whichever way the scene's light falls, so a sign's white words stay white,
+ * as `<garden-material lighting="false">` and `texture="html"`'s `html-unlit`
+ * do; without it the surface is lit like any other, as before). Text content
+ * is the element's own text/SVG markup.
  *
  * @category Components
  */
@@ -29,6 +34,8 @@ export class GardenCanvas extends GardenMesh {
     @property() foreground: string;
     @property({ converter: Vector2Convert.fromString }) point: Vector2;
     @property({ converter: Vector2Convert.fromString }) canvas: Vector2;
+    /** `"false"`: unlit, the canvas in its own colours (a sign); anything else, or none: lit, as before. */
+    @property() lighting: string;
 
     fontSize: number;
 
@@ -44,6 +51,10 @@ export class GardenCanvas extends GardenMesh {
 
     /** The texture the last build drew on. */
     private drawn: DynamicTexture;
+    /** This canvas turned its material's lighting off (`lighting="false"`), so it turns it on again when that goes. */
+    private madeUnlit = false;
+    /** The material's emissive colour before this canvas made it unlit. */
+    private litEmissive: Color3;
 
     updated() {
         setTimeout(() => {
@@ -76,6 +87,20 @@ export class GardenCanvas extends GardenMesh {
             height: this.canvas.y
         }, scene);
         mat.diffuseTexture = canvas;
+        // Unlit, a StandardMaterial is its emissive colour × the diffuse texture: white emissive shows the
+        // canvas as drawn (white words stay white, the background its own colour), as `html-unlit` does. The
+        // texture stays diffuse, so a transparent background still cuts out.
+        if (this.lighting == "false") {
+            if (!this.madeUnlit)
+                this.litEmissive = mat.emissiveColor.clone();
+            mat.disableLighting = true;
+            mat.emissiveColor = Color3.White();
+            this.madeUnlit = true;
+        } else if (this.madeUnlit) {
+            mat.disableLighting = false;
+            mat.emissiveColor = this.litEmissive;
+            this.madeUnlit = false;
+        }
         if (this.background == "transparent") {
             canvas.hasAlpha = true;
         }
