@@ -258,7 +258,7 @@ want to route it themselves. See
 | `wall-thickness` | all | `thickness` | the walls' thickness alone, when it differs from the floor slab's (a venue's 1.5 m walls). The outer face stays on the outline, so a thicker wall grows inward; a `<garden-structure>` join cuts through both rooms' walls however thick. |
 | `floor-color`, `north-color`, `east-color`, `south-color`, `west-color` | all | floor `#9c968c`, walls `#e0dcd3` | surface colours; a `rotunda`, a `polygon` room or one with `<garden-wall slot>` sides has one wall colour, `north-color` |
 | `debug-colors` | all | off | the per-face black/green/red/blue/yellow palette |
-| `walls-upright` | `rect` (four wall boxes, no `<garden-wall slot>`) | off | a picture on a wall stands the same way up on both its faces, read from inside the room and from outside, with no `turn` on its `<garden-texture>`. Off, Babylon's default box lays it differently on each face (the outer face of the north and south walls is turned 180°), and old pages keep their turns. Parterre sets it |
+| `walls-upright` | `rect` (four wall boxes, no `<garden-wall slot>`) | off | a picture on a wall stands the same way up on both its faces, read from inside the room and from outside, with no `turn` on its `<garden-texture>`; each wall's narrow ends show a strip of the picture at its own size, not the whole picture squeezed into the wall's thickness. Off, Babylon's default box lays it differently on each face (the outer face of the north and south walls is turned 180°), and old pages keep their turns. Parterre sets it |
 
 A `<garden-material slot="floor">` child overrides the floor; `slot="north"` (and
 east/south/west) a box room's walls, or `slot="wall"` the single wall of a rotunda,

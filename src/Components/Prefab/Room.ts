@@ -5,7 +5,7 @@ import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import { PolygonMeshBuilder } from "@babylonjs/core/Meshes/polygonMesh";
 import { Scene } from "@babylonjs/core/scene";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { customElement, property } from "lit/decorators.js";
 import earcut from "earcut";
 import { GardenMesh } from "../../GardenMesh";
@@ -161,7 +161,8 @@ export class GardenRoom extends GardenMesh {
      * faces, so a sign reads upright from inside the room and from outside it (Babylon's
      * `wrap` box). Off, Babylon's default box turns it on the outer face of the north and
      * south walls and on the x faces, and old pages (with their `<garden-texture turn>`)
-     * stay as they were. Parterre sets it.
+     * stay as they were. Parterre sets it. A wall's narrow ends then show a strip of the
+     * picture at its own size, not the whole picture squeezed into the wall's thickness.
      */
     @property({ type: Boolean, attribute: "walls-upright" }) wallsUpright = false;
 
@@ -282,6 +283,22 @@ export class GardenRoom extends GardenMesh {
         return this.wallThickness ?? this.thickness;
     }
 
+    /**
+     * `walls-upright` only: the face UVs of a wall box `long` across and `thick` deep. Its two broad faces show
+     * the whole picture; its two narrow ends (Babylon's wrap box: faces 2 and 3 along x, 0 and 1 along z) show a
+     * strip `thick / long` of it, the picture's own width, so a 0.2 m end isn't a squeezed copy of a 10 m wall's
+     * picture (W10.2: Sue's sign showed her logo as slivers on its ends). The top and bottom stay as they were.
+     */
+    private wallFaceUV(alongX: boolean, long: number, thick: number): Vector4[] | undefined {
+        if (!this.wallsUpright || long <= 0)
+            return undefined;
+        const f = Math.min(1, thick / long);
+        const whole = new Vector4(0, 0, 1, 1), strip = new Vector4(1 - f, 0, 1, 1);
+        return alongX
+            ? [whole, whole, strip, strip, whole, whole]
+            : [strip, strip, whole, whole, whole, whole];
+    }
+
     /** The classic rectangular room: floor slab + four wall boxes, inset so they don't overlap at the corners. */
     private buildBox(scene: Scene, colors: Record<string, Color3>): Mesh {
         this.wallLoop = undefined; // box rooms use <garden-structure>'s bounding-box join
@@ -300,7 +317,8 @@ export class GardenRoom extends GardenMesh {
             width: this.width,
             height: this.height - this.thickness,
             depth: wt,
-            wrap: this.wallsUpright
+            wrap: this.wallsUpright,
+            faceUV: this.wallFaceUV(true, this.width, wt)
         }, scene);
         wallN.position = new Vector3(0, hh, (this.depth / 2) - (wt / 2));
         wallN.material = this.matte("mat-north", colors.north, scene);
@@ -309,7 +327,8 @@ export class GardenRoom extends GardenMesh {
             width: wt,
             height: this.height - this.thickness,
             depth: this.depth - dt,
-            wrap: this.wallsUpright
+            wrap: this.wallsUpright,
+            faceUV: this.wallFaceUV(false, this.depth - dt, wt)
         }, scene);
         wallE.position = new Vector3((this.width / 2) - (wt / 2), hh, 0);
         wallE.material = this.matte("mat-east", colors.east, scene);
@@ -318,7 +337,8 @@ export class GardenRoom extends GardenMesh {
             width: this.width,
             height: this.height - this.thickness,
             depth: wt,
-            wrap: this.wallsUpright
+            wrap: this.wallsUpright,
+            faceUV: this.wallFaceUV(true, this.width, wt)
         }, scene);
         wallS.position = new Vector3(0, hh, -(this.depth / 2) + (wt / 2));
         wallS.material = this.matte("mat-south", colors.south, scene);
@@ -327,7 +347,8 @@ export class GardenRoom extends GardenMesh {
             width: wt,
             height: this.height - this.thickness,
             depth: this.depth - dt,
-            wrap: this.wallsUpright
+            wrap: this.wallsUpright,
+            faceUV: this.wallFaceUV(false, this.depth - dt, wt)
         }, scene);
         wallW.position = new Vector3(-(this.width / 2) + (wt / 2), hh, 0);
         wallW.material = this.matte("mat-west", colors.west, scene);
