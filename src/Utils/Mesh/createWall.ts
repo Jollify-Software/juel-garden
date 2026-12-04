@@ -69,6 +69,26 @@ export function arcPoints(start: Vector3, end: Vector3, sagitta: number, segment
 }
 
 /**
+ * The path {@link createWall} sweeps along: `centreline` without repeated points, through a
+ * Catmull-Rom spline when `smooth`. Null with fewer than two distinct points.
+ *
+ * @category Utilities
+ */
+export function sweptPath(centreline: Vector3[], smooth = false): Vector3[] | null {
+    let path = centreline.filter((p, i) =>
+        i === 0 || Vector3.Distance(p, centreline[i - 1]) > 1e-4);
+    if (path.length < 2)
+        return null;
+    if (smooth && path.length > 2) {
+        // A few control points -> a rounded polyline. Kept un-closed here: a
+        // closed loop is expressed by repeating the first point in `centreline`,
+        // and Curve3's own `closed` flag would double that.
+        path = Curve3.CreateCatmullRomSpline(path, Math.max(2, Math.ceil(32 / path.length)), false).getPoints();
+    }
+    return path;
+}
+
+/**
  * Build a solid wall by sweeping a `thickness` x `height` rectangular
  * cross-section (rising from local y = 0) along `centreline`, a polyline that
  * should lie in the XZ (floor) plane.
@@ -102,17 +122,9 @@ export function createWall(
     smooth = false,
     sink = 0
 ): Mesh | null {
-    let path = centreline.filter((p, i) =>
-        i === 0 || Vector3.Distance(p, centreline[i - 1]) > 1e-4);
-    if (path.length < 2)
+    let path = sweptPath(centreline, smooth);
+    if (!path)
         return null;
-
-    if (smooth && path.length > 2) {
-        // A few control points -> a rounded polyline. Kept un-closed here: a
-        // closed loop is expressed by repeating the first point in `centreline`,
-        // and Curve3's own `closed` flag would double that.
-        path = Curve3.CreateCatmullRomSpline(path, Math.max(2, Math.ceil(32 / path.length)), false).getPoints();
-    }
 
     const half = thickness / 2;
     const base = -sink;

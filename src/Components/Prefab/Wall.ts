@@ -4,7 +4,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { customElement, property } from "lit/decorators.js";
 import { Vector3Convert } from "../../Converters/Vector3Convert";
 import { GardenMesh } from "../../GardenMesh";
-import { arcPoints, createWall } from "../../Utils/Mesh/createWall";
+import { arcPoints, createWall, sweptPath } from "../../Utils/Mesh/createWall";
+import { WallFit, wallFitFaces } from "../../Utils/Mesh/wallFit";
 import { GardenRoom } from "./Room";
 
 /**
@@ -70,6 +71,24 @@ export class GardenWall extends GardenMesh {
             pts.push(pts[0].clone());
 
         return pts;
+    }
+
+    /**
+     * How a `<garden-texture fit>` picture lies on this wall ({@link WallFit}): centred on each straight or
+     * curved stretch of it (split at corners sharper than 20°), on both faces, upright, as large as fits its
+     * height. Null in room-slot mode (the room lays its own) or with no centreline.
+     */
+    get wallFit(): WallFit | null {
+        if (this.slot && this.parentElement instanceof GardenRoom)
+            return null;
+        let line = this.centreline();
+        let path = line && sweptPath(line, this.smooth);
+        if (!path)
+            return null;
+        let closed = path.length > 2 && path[0].equalsWithEpsilon(path[path.length - 1], 1e-4);
+        // The wall rises from its centreline's own height (Parterre puts an upper storey's there).
+        let base = path[0].y;
+        return { faces: wallFitFaces(path, closed), bottom: base, top: base + this.height, thickness: this.thickness };
     }
 
     updated(): void {

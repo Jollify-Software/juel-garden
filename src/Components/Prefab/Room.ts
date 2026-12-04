@@ -11,6 +11,7 @@ import earcut from "earcut";
 import { GardenMesh } from "../../GardenMesh";
 import { GardenMaterial } from "../Material";
 import { createPolygonWall, createWall } from "../../Utils/Mesh/createWall";
+import { WallFit, wallFitFaces } from "../../Utils/Mesh/wallFit";
 import type { GardenWall } from "./Wall";
 
 // Example ColorConverter (should be imported or defined elsewhere)
@@ -200,6 +201,19 @@ export class GardenRoom extends GardenMesh {
         this.height = GardenRoom.WallHeight;
         this.depth = 16;
         this.thickness = 0.2;
+    }
+
+    /**
+     * How a `<garden-texture fit>` picture on the walls lies on them ({@link WallFit}), for a room whose walls
+     * are one mesh: a polygon room's on every edge, a rotunda's once round its ring (centred on its south
+     * side, inside and out), a room with `<garden-wall>` slots' on each side (split at corners sharper than
+     * 20°). Upright, at its own shape, as large as fits the wall's height and the edge. Null for a plain box
+     * room, whose four walls each have a face of their own (the texture measures that face instead).
+     */
+    get wallFit(): WallFit | null {
+        if (!this.twoSlotModel || !this.wallLoop || this.wallLoop.length < 2)
+            return null;
+        return { faces: wallFitFaces(this.wallLoop, true, this.type === "polygon"), bottom: 0, top: this.height, thickness: this.walls };
     }
 
     async updated(): Promise<void> {
