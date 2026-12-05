@@ -128,6 +128,7 @@
     "test:trail": "node tests/trail.js",
     "test:lod": "node tests/lod.js",
     "test:water-material": "node tests/water-material.js",
+    "test:bone": "node tests/bone.js",
     "test:throw": "node tests/throw.js",
     "test:sprite": "node tests/sprite.js",
     "test:viewport": "node tests/viewport.js",
