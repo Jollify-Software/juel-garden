@@ -121,6 +121,7 @@
     "test:picking": "node tests/picking.js",
     "test:overlap": "node tests/overlap.js",
     "test:grid-edges": "node tests/grid-edges.js",
+    "test:part": "node tests/part.js",
     "test:throw": "node tests/throw.js",
     "test:sprite": "node tests/sprite.js",
     "test:viewport": "node tests/viewport.js",

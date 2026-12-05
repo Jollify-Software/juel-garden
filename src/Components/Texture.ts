@@ -30,8 +30,11 @@ import { layWallFit, WallFit } from "../Utils/Mesh/wallFit";
  * reads -- `bilinear`, or `trilinear`, Babylon's default), `wrap` (`repeat`, the
  * default, `clamp` or `mirror`; two words for u and v), `mipmaps="false"`,
  * `invert-y="false"` (the image the right way up for a glTF-style UV layout, or a
- * lookup table). `uniform` (instead of `type`) gives it to a shader material's
- * sampler of that name.
+ * lookup table). `level` (its strength, Babylon's `level`, default 1); `uv-set` (which of
+ * the mesh's UV sets it reads, 0 the first: a lightmap baked in Blender is usually on the
+ * second, `uv-set="1"`). `uniform` (instead of `type`) gives it to a shader material's
+ * sampler of that name. `type="lightmap"` with `shadow`: the lightmap darkens what's under it
+ * as a shadow map does (Babylon's `useLightmapAsShadowmap`), instead of adding light.
  *
  * `fit`: the picture shown once, whole and centred, keeping its own shape, on the face that wears
  * it, with `background` (a CSS colour, default white, which a material's `colour` then tints)
@@ -115,6 +118,12 @@ export class GardenTexture extends GardenElement {
             texture.vScale = this.vScale;
         if (this.turn)
             texture.wAng = this.turn * Math.PI / 180;
+        let level = Number(this.getAttribute("level"));
+        if (this.hasAttribute("level") && Number.isFinite(level))
+            texture.level = level;
+        let uvSet = Number(this.getAttribute("uv-set"));
+        if (this.hasAttribute("uv-set") && Number.isInteger(uvSet) && uvSet >= 0)
+            texture.coordinatesIndex = uvSet;
         this.fitToSize(texture);
         this.wearInstead(texture);
     }

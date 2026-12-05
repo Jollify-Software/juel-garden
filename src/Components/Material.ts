@@ -221,6 +221,20 @@ export class GardenMaterial extends GardenElement {
         });
     }
 
+    /**
+     * A `<garden-texture>` into its `type` slot of `material` (default `diffuse`; on a PBR
+     * material, a glTF model's, `diffuse` is its albedo); a `lightmap` with `shadow` is used as
+     * a shadow map.
+     */
+    static wearTexture(material: any, textureEl: GardenTexture) {
+        let type = textureEl.type ?? "diffuse";
+        if (type == "diffuse" && !("diffuseTexture" in material) && "albedoTexture" in material)
+            type = "albedo";
+        material[`${type}Texture`] = textureEl.texture;
+        if (type == "lightmap" && textureEl.hasAttribute("shadow") && textureEl.getAttribute("shadow") != "false")
+            material.useLightmapAsShadowmap = true;
+    }
+
     /** Materials a `<garden-material>` built: a mesh's rebuild or removal leaves them alone. */
     static owned = new WeakSet<object>();
 
@@ -289,7 +303,7 @@ export class GardenMaterial extends GardenElement {
         }
 
         for (let textureEl of this.getTextures())
-            material[`${textureEl.type ?? "diffuse"}Texture`] = textureEl.texture;
+            GardenMaterial.wearTexture(material, textureEl);
 
         this.wear(material);
         this.endBuild();

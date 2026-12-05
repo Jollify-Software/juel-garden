@@ -130,6 +130,15 @@ export class GardenJoint extends GardenElement {
         // Bodies are made a little after their meshes (and again when an element is
         // rebuilt), so the joint checks every frame and joins whatever bodies are there.
         this.watcher = scene.onBeforeRenderObservable.add(() => this.connect(scene));
+        // A body about to go: let go of it now (the next frame joins its replacement, if any).
+        this.letGo = body => {
+            if (this.constraint && this.bodies.includes(body)) {
+                this.constraint.dispose();
+                this.constraint = null;
+                this.bodies = [];
+            }
+        };
+        GardenMesh.bodyGoing.add(this.letGo);
         this.connect(scene);
     }
 
@@ -162,7 +171,13 @@ export class GardenJoint extends GardenElement {
         this.endBuild();
     }
 
+    private letGo: (body: PhysicsBody) => void = null;
+
     private disconnect() {
+        if (this.letGo) {
+            GardenMesh.bodyGoing.delete(this.letGo);
+            this.letGo = null;
+        }
         if (this.watcher) {
             this.watcher.remove();
             this.watcher = null;

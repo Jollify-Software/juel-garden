@@ -16,6 +16,7 @@ import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import "@babylonjs/core/Rendering/edgesRenderer";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { CSG } from "@babylonjs/core/Meshes/csg";
+import { PhysicsBody } from "@babylonjs/core/Physics/v2/physicsBody";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { property } from "lit/decorators.js";
 import { Behaviours } from "./Behaviours/Behaviours";
@@ -42,6 +43,7 @@ const shapeByTag: {[tag: string]: PhysicsShapeType} = {
     'garden-ground': PhysicsShapeType.BOX,
     'garden-plane': PhysicsShapeType.BOX,
     'garden-cylinder': PhysicsShapeType.CYLINDER,
+    'garden-capsule': PhysicsShapeType.CAPSULE,
 };
 
 /**
@@ -272,26 +274,7 @@ export abstract class GardenMesh extends GardenElement {
 
         if (this.hasAttribute("collisions"))
             this.mesh.checkCollisions = true;
-        if (this.hasAttribute("layer-mask")) {
-            let mask = Number(this.getAttribute("layer-mask").trim());
-            for (let part of [mesh as any].concat(mesh.getChildMeshes(false)))
-                part.layerMask = Number.isFinite(mask) ? mask >>> 0 : 0x0FFFFFFF;
-        }
-        if (this.hasAttribute("rendering-group")) {
-            let group = Number(this.getAttribute("rendering-group").trim());
-            for (let part of [mesh as any].concat(mesh.getChildMeshes(false)))
-                part.renderingGroupId = Number.isInteger(group) && group >= 0 && group <= 3 ? group : 0;
-        }
-        if (this.hasAttribute("visibility")) {
-            let v = Number(this.getAttribute("visibility"));
-            for (let part of [mesh as AbstractMesh].concat(mesh.getChildMeshes(false)))
-                part.visibility = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
-        }
-        if (this.getAttribute("visible") == "false")
-            for (let part of [mesh as AbstractMesh].concat(mesh.getChildMeshes(false)))
-                part.isVisible = false;
-        if (this.hasAttribute("edges"))
-            this.showEdges(mesh);
+        this.applyMeshAttributes(mesh);
 
         if (this.hasAttribute("grid"))
             this.makeGrid(mesh);
@@ -314,6 +297,30 @@ export abstract class GardenMesh extends GardenElement {
         mesh.enableEdgesRendering();
         mesh.edgesWidth = Number.isFinite(width) ? width : 1;
         mesh.edgesColor = colour ? (colour.length > 7 ? Color4.FromHexString(colour) : Color3.FromHexString(colour).toColor4()) : new Color4(0, 0, 0, 1);
+    }
+
+    /** `layer-mask`, `rendering-group`, `visibility`, `visible` and `edges` onto a mesh and its parts. */
+    protected applyMeshAttributes(mesh: Mesh) {
+        if (this.hasAttribute("layer-mask")) {
+            let mask = Number(this.getAttribute("layer-mask").trim());
+            for (let part of [mesh as any].concat(mesh.getChildMeshes(false)))
+                part.layerMask = Number.isFinite(mask) ? mask >>> 0 : 0x0FFFFFFF;
+        }
+        if (this.hasAttribute("rendering-group")) {
+            let group = Number(this.getAttribute("rendering-group").trim());
+            for (let part of [mesh as any].concat(mesh.getChildMeshes(false)))
+                part.renderingGroupId = Number.isInteger(group) && group >= 0 && group <= 3 ? group : 0;
+        }
+        if (this.hasAttribute("visibility")) {
+            let v = Number(this.getAttribute("visibility"));
+            for (let part of [mesh as AbstractMesh].concat(mesh.getChildMeshes(false)))
+                part.visibility = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+        }
+        if (this.getAttribute("visible") == "false")
+            for (let part of [mesh as AbstractMesh].concat(mesh.getChildMeshes(false)))
+                part.isVisible = false;
+        if (this.hasAttribute("edges"))
+            this.showEdges(mesh);
     }
 
     /** What this element's last build made (anything else under its mesh was added later). */
@@ -440,7 +447,7 @@ export abstract class GardenMesh extends GardenElement {
      * Gives `mesh` a physics body once the scene's `<garden-physics>` has
      * loaded Havok. Skipped if the mesh has been replaced in the meantime.
      */
-    private async attachPhysics(mesh: Mesh) {
+    protected async attachPhysics(mesh: Mesh) {
         await GardenElement.whenDocumentReady();
         let physicsEl = GardenPhysics.forElement(this);
         if (!physicsEl) {
@@ -507,8 +514,11 @@ export abstract class GardenMesh extends GardenElement {
         // bodies) reports only when asked to, and `collide-events="false"` turns it off.
         let events = this.getAttribute("collide-events");
         let reportCollisions = events != null ? events != "false" : !this.hasAttribute("grid");
-        if (motion == PhysicsMotionType.DYNAMIC)
+        if (motion == PhysicsMotionType.DYNAMIC) {
             physicsEl.trackDynamic(body, true);
+            // Kept: once the element is out of the document it can't find its scene's physics.
+            this.trackedBy = physicsEl;
+        }
         if (motion == PhysicsMotionType.DYNAMIC && reportCollisions) {
             body.setCollisionCallbackEnabled(true);
             body.getCollisionObservable().add(ev => {
@@ -652,10 +662,23 @@ export abstract class GardenMesh extends GardenElement {
     /** How many times teleport() has been called: only the latest one's clean-up runs. */
     private teleports = 0;
 
+    /**
+     * Told just before a body goes (its element removed, rebuilt, or its physics taken away),
+     * while it still exists: a `<garden-joint>` lets go of it first, as Havok's step fails on a
+     * joint to a body that's gone.
+     */
+    static bodyGoing = new Set<(body: PhysicsBody) => void>();
+
+    /** The `<garden-physics>` tracking this element's dynamic body (see {@link removePhysics}). */
+    private trackedBy: GardenPhysics = null;
+
     /** Disposes the physics body (e.g. a ball that has been potted). The mesh stays. */
     removePhysics() {
         if (!this.physicsAggregate) return;
-        GardenPhysics.forElement(this)?.trackDynamic(this.physicsAggregate.body, false);
+        for (let listener of [...GardenMesh.bodyGoing])
+            listener(this.physicsAggregate.body);
+        (this.trackedBy ?? GardenPhysics.forElement(this))?.trackDynamic(this.physicsAggregate.body, false);
+        this.trackedBy = null;
         this.physicsAggregate.dispose();
         this.physicsAggregate = null;
         for (let disposer of this.physicsDisposers.splice(0))

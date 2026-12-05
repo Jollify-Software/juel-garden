@@ -12,6 +12,7 @@ import { GardenPhysics } from "../Components/Physics";
 import { turnYaw } from "../Utils/turnYaw";
 import { WalkInput } from "./WalkInput";
 import { TapToWalk } from "./TapToWalk";
+import { Vector3Convert } from "../Converters/Vector3Convert";
 
 /**
  * The state of a `walk` behaviour, on its element as `element.walker`.
@@ -35,6 +36,14 @@ export class Walker {
     input: WalkInput;
     /** Tap (or hold) to walk ({@link TapToWalk}): `mode`, `go()`, `stop()`, `goal`. There even when `walk-tap` is off, so a game can switch it on. */
     tap: TapToWalk;
+
+    /** True while it's off the ground (falling, or in a jump). With `<garden-physics>` only. */
+    inAir = false;
+    /** Jumps now if it's standing and has `walk-jump` (or from code with a height: `jump(1.2)`). */
+    jump(height?: number) {
+        this._jumpAsked = height ?? -1;
+    }
+    /** @internal */ _jumpAsked = 0;
 
     /** @internal */ _dispose: () => void = () => {};
 
@@ -76,6 +85,12 @@ export class Walker {
  * `drive-facing-offset`), `walk-height`/`walk-radius` (the capsule),
  * `walk-joystick` (`auto`: on touch screens, the default; `always`; `never`).
  *
+ * Jumping (with `<garden-physics>`): `walk-jump` (metres high, bare `1`) jumps on Space or a
+ * gamepad's A button, once per press, only while standing; `walker.jump()` from code (a touch
+ * button). `walk-gravity` (`"0 -18 0"`) is the walker's own gravity, for a snappier fall than
+ * the scene's; `walk-air-speed` (default the walk speed) how fast it can be steered in the air.
+ * `walker.inAir` says it's off the ground; `garden-jump` and `garden-land` fire on the element.
+ *
  * Tap to walk (see {@link "Behaviours/TapToWalk"!TapToWalk}): `walk-tap` (`touch`: fingers
  * only; bare or `always`: a mouse too; off by default) walks it to where you tap and stops,
  * or towards a finger held down, with a ring where you tapped. `walk-tap-ground` (a selector:
@@ -106,6 +121,10 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
     let engine = scene.getEngine();
     let num = (name: string, fallback: number) => el.hasAttribute(name) ? Number(el.getAttribute(name)) : fallback;
     let walkSpeed = num("walk-speed", 2);
+    let jumpAttr = el.getAttribute("walk-jump");
+    let jumpHeight = jumpAttr == null || jumpAttr == "false" ? 0 : (Number(jumpAttr) > 0 ? Number(jumpAttr) : 1);
+    let ownGravity = Vector3Convert.fromString(el.getAttribute("walk-gravity"));
+    let airSpeed = el.hasAttribute("walk-air-speed") ? num("walk-air-speed", walkSpeed) : null;
     let runSpeed = num("walk-run-speed", 5);
     let turnRate = Tools.ToRadians(num("walk-turn", 540));
     let facingOffset = Tools.ToRadians(num("walk-facing-offset", 0));
@@ -202,6 +221,7 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
     if (physicsEl && mesh && !el.hasAttribute("physics")) {
         let down = new Vector3(0, -1, 0);
         let controller: PhysicsCharacterController;
+        let jumpHeld = false, jumpedAt = -Infinity;
         let wasEnabled = walker.enabled;
         walker._resync = () => {
             controller?.setPosition(target.position.add(new Vector3(0, centreOffset, 0)));
@@ -227,13 +247,37 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
                     wasEnabled = true;
                     walker._resync();
                 }
-                let gravity = scene.getPhysicsEngine()?.gravity ?? new Vector3(0, -9.81, 0);
+                let gravity = ownGravity ?? scene.getPhysicsEngine()?.gravity ?? new Vector3(0, -9.81, 0);
                 let support = controller.checkSupport(dt, down);
+                let supported = support.supportedState == CharacterSupportedState.SUPPORTED;
                 let wanted = steer(dt);
+                if (!supported && airSpeed != null && wanted.lengthSquared() > 0) {
+                    let top = walker.running ? Math.max(airSpeed, runSpeed * airSpeed / walkSpeed) : airSpeed;
+                    let length = wanted.length(), cap = top * Math.min(1, length / (walker.running ? runSpeed : walkSpeed));
+                    wanted = wanted.scale(cap / length);
+                }
                 let current = controller.getVelocity();
                 let forward = wanted.lengthSquared() > 0 ? wanted.normalizeToNew() : new Vector3(Math.sin(walker.heading), 0, Math.cos(walker.heading));
                 let out: Vector3;
-                if (support.supportedState == CharacterSupportedState.SUPPORTED) {
+                // A jump: asked for by a fresh press (held keys don't jump again on landing) or by code.
+                let pressed = jumpHeight > 0 && walker.input.jumping;
+                let height = walker._jumpAsked > 0 ? walker._jumpAsked : walker._jumpAsked < 0 || (pressed && !jumpHeld) ? jumpHeight : 0;
+                jumpHeld = pressed;
+                walker._jumpAsked = 0;
+                if (supported && height > 0) {
+                    let u = Math.sqrt(2 * gravity.length() * height);
+                    let surface = current.dot(up);
+                    out = current.add(up.scale(u - surface));
+                    if (wanted.lengthSquared() > 0)
+                        out.set(wanted.x, out.y, wanted.z);
+                    jumpedAt = performance.now();
+                    walker.inAir = true;
+                    el.dispatchEvent(new CustomEvent("garden-jump", { bubbles: true, detail: { height } }));
+                } else if (supported && performance.now() - jumpedAt > 100) {
+                    if (walker.inAir) {
+                        walker.inAir = false;
+                        el.dispatchEvent(new CustomEvent("garden-land", { bubbles: true }));
+                    }
                     out = controller.calculateMovement(dt, forward, support.averageSurfaceNormal, current, support.averageSurfaceVelocity, wanted, up);
                     // Keep the horizontal speed on slopes (Babylon's character controller sample).
                     out.subtractInPlace(support.averageSurfaceVelocity);
@@ -245,6 +289,7 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
                     }
                     out.addInPlace(support.averageSurfaceVelocity);
                 } else {
+                    if (!supported) walker.inAir = true;
                     out = controller.calculateMovement(dt, forward, up, current, Vector3.ZeroReadOnly, wanted, up);
                     out.addInPlace(up.scale(-out.dot(up)));
                     out.addInPlace(up.scale(current.dot(up)));

@@ -262,6 +262,11 @@ export class GardenPhysics extends GardenElement {
     private checkRest() {
         let moving = false;
         for (let body of this._dynamicBodies) {
+            // A body disposed without being untracked (its element went some other way).
+            if (body.isDisposed || !(<any>body)._pluginData) {
+                this._dynamicBodies.delete(body);
+                continue;
+            }
             if (this.isAsleep(body))
                 continue;
             if (body.getLinearVelocity().length() > this.restSpeed ||
