@@ -785,6 +785,10 @@ export abstract class GardenMesh extends GardenElement {
                         // Before the animations: one may animate the target's influence.
                         await (el as any).whenReady;
                         await (el as any).applyTo?.(this.mesh);
+                    } else if (el.matches('garden-trail')) {
+                        // A new mesh takes its trail with it.
+                        await (el as any).whenReady;
+                        await (el as any).applyTo?.(this.mesh);
                     } else if (el.matches('garden-animation')) {
                         animations.push(el as GardenAnimation);
                     } else if (el.matches('garden-particle')) {

@@ -125,6 +125,7 @@
     "test:morph": "node tests/morph.js",
     "test:outline": "node tests/outline.js",
     "test:particles-gpu": "node tests/particles-gpu.js",
+    "test:trail": "node tests/trail.js",
     "test:throw": "node tests/throw.js",
     "test:sprite": "node tests/sprite.js",
     "test:viewport": "node tests/viewport.js",
