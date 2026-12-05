@@ -68,6 +68,7 @@ export * from "./src/Components/ModelViewer";
 export * from "./src/Components/Animation";
 export * from "./src/Components/Morph";
 export * from "./src/Components/Trail";
+export * from "./src/Components/Lod";
 export * from "./src/Utils/TrailFlowPlugin";
 export * from "./src/Components/HeightMap";
 export * from "./src/Components/Sky";

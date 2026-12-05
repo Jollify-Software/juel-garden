@@ -92,7 +92,9 @@ const shapeByTag: {[tag: string]: PhysicsShapeType} = {
  * stack. With `physics` every copy is a body of its own (Havok's instanced
  * bodies, placed where the element's transform puts it (give a physics grid its size by
  * `width`/`height`/... rather than `scale`); {@link GardenPhysics.raycast} says which copy it
- * hit, and pointer picking sees each copy.
+ * hit, and pointer picking sees each copy. `grid-instances` makes the copies Babylon instances
+ * instead (children of the hidden mesh): each is culled and picks its `<garden-lod>` level on its
+ * own, for a few thousand at most.
  *
  * `layer-mask` (a number, `0x...` hex allowed) is the mesh's Babylon `layerMask`
  * (its parts' too): only cameras whose `layer-mask` shares a bit with it see it
@@ -363,9 +365,13 @@ export abstract class GardenMesh extends GardenElement {
                     if (turns) place = turns[index].multiply(place);
                     place.multiply(world).copyToArray(matrices, index++ * 16);
                 }
+        let colours = this.getAttribute("instance-colours")?.trim();
+        if (this.hasAttribute("grid-instances") && this.getAttribute("grid-instances") != "false" && !this.hasAttribute("physics")) {
+            this.makeInstances(mesh, matrices, total, colours);
+            return;
+        }
         // Physics writes the copies' matrices back every step: the GPU buffer must take updates.
         mesh.thinInstanceSetBuffer("matrix", matrices, 16, !this.hasAttribute("physics"));
-        let colours = this.getAttribute("instance-colours")?.trim();
         if (colours) {
             let list = colours == "random" ? null : colours.split(/\s+/).map(c => Color3.FromHexString(c));
             let buffer = new Float32Array(total * 4);
@@ -381,6 +387,36 @@ export abstract class GardenMesh extends GardenElement {
         // started would be culled: a physics grid is always drawn.
         if (this.hasAttribute("physics"))
             mesh.alwaysSelectAsActiveMesh = true;
+    }
+
+    /**
+     * `grid-instances`: the grid's copies as Babylon instances (one `InstancedMesh` each, children
+     * of the mesh, which is itself hidden) rather than thin instances: each copy is culled on its
+     * own and picks its own level of detail (`<garden-lod>`), at the cost of a little work per copy
+     * each frame (keep it to a few thousand).
+     */
+    private makeInstances(mesh: Mesh, matrices: Float32Array, total: number, colours: string) {
+        let list = colours && colours != "random" ? colours.split(/\s+/).map(c => Color3.FromHexString(c)) : null;
+        if (colours)
+            mesh.registerInstancedBuffer("color", 4);
+        if (colours)
+            mesh.instancedBuffers.color = new Color4(1, 1, 1, 1);
+        let scale = new Vector3(), turn = new Quaternion(), place = new Vector3();
+        for (let n = 0; n < total; n++) {
+            let copy = mesh.createInstance(`${mesh.name}-${n}`);
+            Matrix.FromArray(matrices, n * 16).decompose(scale, turn, place);
+            copy.parent = mesh;
+            copy.position.copyFrom(place);
+            copy.rotationQuaternion = turn.clone();
+            copy.scaling.copyFrom(scale);
+            (<any>copy).element = this;
+            if (colours) {
+                let c = list ? list[n % list.length] : new Color3(Math.random(), Math.random(), Math.random());
+                copy.instancedBuffers.color = new Color4(c.r, c.g, c.b, 1);
+            }
+        }
+        // The mesh itself is only the copies' source: not drawn where it stands.
+        mesh.isVisible = false;
     }
 
     /**
@@ -783,6 +819,9 @@ export abstract class GardenMesh extends GardenElement {
                 for (let el of (<HTMLElement[]>Array.prototype.slice.call(this.children))) {
                     if (el.matches('garden-morph')) {
                         // Before the animations: one may animate the target's influence.
+                        await (el as any).whenReady;
+                        await (el as any).applyTo?.(this.mesh);
+                    } else if (el.matches('garden-lod')) {
                         await (el as any).whenReady;
                         await (el as any).applyTo?.(this.mesh);
                     } else if (el.matches('garden-trail')) {
