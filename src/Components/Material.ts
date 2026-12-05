@@ -62,7 +62,7 @@ const colourConverter = {
  * shows, a lamp's bulb), `wireframe` (drawn as its edges, a bounding box shown),
  * `back-faces` (both sides drawn, a single sheet seen from behind), `opacity` (0 clear to 1 solid: below 1
  * the material is see-through and both faces draw -- glass, water, a
- * glazed roof), `node` (a node material instead -- the Node Material Editor's
+ * glazed roof; `back-faces="false"` keeps a see-through solid's far side hidden, a tinted bubble), `node` (a node material instead -- the Node Material Editor's
  * output, as a JSON file's URL or `#ID` on Babylon's snippet server: shaders,
  * water, anti-tiling grounds, effects; a `<garden-texture block="name">` child
  * fills its texture block of that name (and then the textures saved in it aren't
@@ -275,8 +275,8 @@ export class GardenMaterial extends GardenElement {
             material.backFaceCulling = false;
         if (this.opacity != null && this.opacity < 1) {
             material.alpha = Math.max(0, this.opacity);
-            // See-through: the far side shows, so draw back faces too.
-            material.backFaceCulling = false;
+            // See-through: the far side shows, so draw back faces too -- unless back-faces="false".
+            material.backFaceCulling = this.getAttribute("back-faces") == "false";
         }
 
         for (let textureEl of this.getTextures())
@@ -337,7 +337,7 @@ export class GardenMaterial extends GardenElement {
         GardenMaterial.owned.add(material);
         if (this.opacity != null && this.opacity < 1) {
             material.alpha = Math.max(0, this.opacity);
-            material.backFaceCulling = false;
+            material.backFaceCulling = this.getAttribute("back-faces") == "false";
         }
         this.wear(material);
         if (this.hasAttribute("glow") || this.hasAttribute("glow-input"))
@@ -372,7 +372,7 @@ export class GardenMaterial extends GardenElement {
         }
         GardenMaterial.owned.add(material);
         if (this.opacity != null && this.opacity < 1)
-            material.backFaceCulling = false;
+            material.backFaceCulling = this.getAttribute("back-faces") == "false";
         this.wear(material);
 
         for (let attr of Array.from(this.attributes))
