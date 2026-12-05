@@ -22,7 +22,8 @@ const fsrPresets: { [name: string]: number } = {
  * Attributes:
  * - `samples` (anti-aliasing samples, e.g. `4`), `fxaa` (cheap anti-aliasing for phones)
  * - `bloom` (glow round bright things; its value is the weight, default 0.15),
- *   `bloom-threshold` (default 0.9: only brighter than this glows), `bloom-kernel` (default 64)
+ *   `bloom-threshold` (default 0.9: only brighter than this glows), `bloom-kernel` (default 64),
+ *   `bloom-scale` (the size of the blur's picture against the screen, default 0.5)
  * - `sharpen` (amount, default 0.3)
  * - `grain` (film grain intensity, default 30), `vignette` (darkened edges, weight, default 1.5)
  * - `chromatic-aberration` (colour fringes, amount, default 30)
@@ -152,6 +153,7 @@ export class GardenPipeline extends GardenElement {
             p.bloomWeight = this.number("bloom", 0.15);
             p.bloomThreshold = this.number("bloom-threshold", 0.9);
             p.bloomKernel = this.number("bloom-kernel", 64);
+            p.bloomScale = this.number("bloom-scale", 0.5);
         }
         p.sharpenEnabled = has("sharpen");
         if (p.sharpenEnabled)

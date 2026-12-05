@@ -13,6 +13,7 @@ import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Material } from "@babylonjs/core/Materials/material";
 import { GridMaterial } from "@babylonjs/materials/grid/gridMaterial";
+import { PBRMetallicRoughnessMaterial } from "@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial";
 
 /**
  * The vertex shader a `<garden-material>` with only a `fragment` gets: the mesh drawn where it
@@ -69,6 +70,10 @@ const colourConverter = {
  * fills its texture block of that name (and then the textures saved in it aren't
  * loaded), and `input-<name>="value"` sets its input block of that name: a
  * number, or 2–4 numbers for a vector or colour).
+ *
+ * **Physically based** (`metallic`, `roughness`, 0 to 1): a `PBRMetallicRoughnessMaterial`,
+ * `colour` its base colour; it needs the scene's environment (`<garden-environment>`) to look
+ * right, as glTF models do. See {@link buildMetallicRoughness}.
  *
  * **Grid** (`grid`): Babylon's `GridMaterial`, lines in world space: `grid-ratio` (metres
  * between lines, default 1), `major-every` (default 10), `minor-visibility` (0 to 1),
@@ -278,6 +283,10 @@ export class GardenMaterial extends GardenElement {
             this.buildGrid();
             return;
         }
+        if (this.hasAttribute("metallic") || this.hasAttribute("roughness")) {
+            this.buildMetallicRoughness();
+            return;
+        }
 
         let material = new StandardMaterial("material", this.getScene());
         GardenMaterial.owned.add(material);
@@ -394,6 +403,44 @@ export class GardenMaterial extends GardenElement {
         let backFaces = this.getAttribute("back-faces");
         if (backFaces != null && backFaces != "false")
             material.backFaceCulling = false;
+        this.wear(material);
+        this.endBuild();
+    }
+
+    /**
+     * `metallic` and/or `roughness` (0 to 1): a physically based material (Babylon's
+     * `PBRMetallicRoughnessMaterial`), lit by the scene's environment as a glTF model's is:
+     * `colour` its base colour, `emissive-colour`, `opacity`, `back-faces`, and
+     * `<garden-texture>` children (`diffuse` is its base colour's picture; `bump` its normal map).
+     */
+    private buildMetallicRoughness() {
+        let material = new PBRMetallicRoughnessMaterial(this.id || "pbr", this.getScene());
+        GardenMaterial.owned.add(material);
+        let num = (name: string, fallback: number) => {
+            let v = Number(this.getAttribute(name));
+            return this.hasAttribute(name) && Number.isFinite(v) ? v : fallback;
+        };
+        material.metallic = num("metallic", 1);
+        material.roughness = num("roughness", 1);
+        if (this.colour)
+            material.baseColor = this.colour;
+        if (this.emissiveColour)
+            material.emissiveColor = this.emissiveColour;
+        let backFaces = this.getAttribute("back-faces");
+        if (backFaces != null && backFaces != "false")
+            material.backFaceCulling = false;
+        if (this.opacity != null && this.opacity < 1) {
+            material.alpha = Math.max(0, this.opacity);
+            material.backFaceCulling = backFaces == "false";
+        }
+        for (let textureEl of this.getTextures()) {
+            let type = textureEl.type ?? "diffuse";
+            if (type == "diffuse") material.baseTexture = textureEl.texture;
+            else if (type == "bump") material.normalTexture = textureEl.texture;
+            else if (type == "emissive") material.emissiveTexture = textureEl.texture;
+            else if (type == "lightmap") material.lightmapTexture = textureEl.texture;
+            else if (type == "ambient") material.occlusionTexture = textureEl.texture;
+        }
         this.wear(material);
         this.endBuild();
     }
