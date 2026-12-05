@@ -104,6 +104,9 @@ const shapeByTag: {[tag: string]: PhysicsShapeType} = {
  * `<garden-boolean>`, a body only physics needs, a shape a script shows later.
  * `visibility` (0 to 1) fades the whole mesh, whatever its material (Babylon's `visibility`).
  * `edges="#rrggbb width"` draws its sharp edges as lines (Babylon's edges renderer).
+ * `billboard` always turns the mesh to face the camera (a sprite-like plane, a sun's disc):
+ * bare or `all`, or the axes it may turn about (`y` keeps it upright, as a tree card).
+ * `bounding-box` draws its bounding box (Babylon's `showBoundingBox`): to check its size while building.
  * `outline` (`always`, `hover` or `pick`) draws a crisp outline round it, over everything: see
  * {@link "Components/Outline"!GardenOutline}.
  *
@@ -304,7 +307,7 @@ export abstract class GardenMesh extends GardenElement {
         mesh.edgesColor = colour ? (colour.length > 7 ? Color4.FromHexString(colour) : Color3.FromHexString(colour).toColor4()) : new Color4(0, 0, 0, 1);
     }
 
-    /** `layer-mask`, `rendering-group`, `visibility`, `visible` and `edges` onto a mesh and its parts. */
+    /** `layer-mask`, `rendering-group`, `visibility`, `visible`, `edges`, `billboard` and `bounding-box` onto a mesh and its parts. */
     protected applyMeshAttributes(mesh: Mesh) {
         if (this.hasAttribute("layer-mask")) {
             let mask = Number(this.getAttribute("layer-mask").trim());
@@ -326,6 +329,15 @@ export abstract class GardenMesh extends GardenElement {
                 part.isVisible = false;
         if (this.hasAttribute("edges"))
             this.showEdges(mesh);
+        if (this.hasAttribute("billboard")) {
+            let axes = (this.getAttribute("billboard") || "all").trim().toLowerCase();
+            mesh.billboardMode = axes == "false" ? Mesh.BILLBOARDMODE_NONE
+                : axes == "all" ? Mesh.BILLBOARDMODE_ALL
+                : (axes.includes("x") ? Mesh.BILLBOARDMODE_X : 0) | (axes.includes("y") ? Mesh.BILLBOARDMODE_Y : 0) | (axes.includes("z") ? Mesh.BILLBOARDMODE_Z : 0);
+        }
+        if (this.hasAttribute("bounding-box") && this.getAttribute("bounding-box") != "false")
+            for (let part of [mesh as AbstractMesh].concat(mesh.getChildMeshes(false)))
+                part.showBoundingBox = true;
         if (this.hasAttribute("outline") || this.wasOutlined) {
             this.wasOutlined = this.hasAttribute("outline");
             GardenOutline.attach(this, this.getScene());

@@ -1,3 +1,13 @@
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { ProceduralTexture } from "@babylonjs/core/Materials/Textures/Procedurals/proceduralTexture";
+import { BrickProceduralTexture } from "@babylonjs/procedural-textures/brick/brickProceduralTexture";
+import { WoodProceduralTexture } from "@babylonjs/procedural-textures/wood/woodProceduralTexture";
+import { MarbleProceduralTexture } from "@babylonjs/procedural-textures/marble/marbleProceduralTexture";
+import { GrassProceduralTexture } from "@babylonjs/procedural-textures/grass/grassProceduralTexture";
+import { RoadProceduralTexture } from "@babylonjs/procedural-textures/road/roadProceduralTexture";
+import { CloudProceduralTexture } from "@babylonjs/procedural-textures/cloud/cloudProceduralTexture";
+import { FireProceduralTexture } from "@babylonjs/procedural-textures/fire/fireProceduralTexture";
+import { StarfieldProceduralTexture } from "@babylonjs/procedural-textures/starfield/starfieldProceduralTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -47,6 +57,13 @@ import { layWallFit, WallFit } from "../Utils/Mesh/wallFit";
  * ({@link layWallFit}): centred on each face, inside and out, upright, at its own shape, as large as fits
  * the face, with the background round it; `turn` does nothing there. `size`, `u-scale` and `v-scale` win
  * over it; without it nothing changes. See {@link fitPicture}.
+ *
+ * `has-alpha`: the picture's transparent parts are cut out of the face (Babylon's `hasAlpha`).
+ *
+ * `procedural` (instead of `src`): a picture a shader draws, Babylon's procedural textures --
+ * `brick`, `wood`, `marble`, `grass`, `road`, `cloud`, `fire`, `starfield` -- `resolution` pixels
+ * square, tuned by `procedural-` attributes after Babylon's own property names
+ * (`procedural-number-of-bricks-width="20"`). See {@link procedural}.
  *
  * @category Components
  */
@@ -106,7 +123,7 @@ export class GardenTexture extends GardenElement {
 
     updated() {
         let sampling = GardenTexture.samplingModes[(this.sampling ?? "").trim().toLowerCase()] ?? Texture.TRILINEAR_SAMPLINGMODE;
-        let texture = this.fits ? this.fitPicture(sampling) : this.plain(sampling);
+        let texture = this.hasAttribute("procedural") ? this.procedural() : this.fits ? this.fitPicture(sampling) : this.plain(sampling);
         if (this.wrap) {
             let [u, v = u] = this.wrap.trim().toLowerCase().split(/[\s,]+/).map(w => GardenTexture.wrapModes[w] ?? Texture.WRAP_ADDRESSMODE);
             texture.wrapU = u;
@@ -121,11 +138,54 @@ export class GardenTexture extends GardenElement {
         let level = Number(this.getAttribute("level"));
         if (this.hasAttribute("level") && Number.isFinite(level))
             texture.level = level;
+        if (this.hasAttribute("has-alpha") && this.getAttribute("has-alpha") != "false")
+            texture.hasAlpha = true;
         let uvSet = Number(this.getAttribute("uv-set"));
         if (this.hasAttribute("uv-set") && Number.isInteger(uvSet) && uvSet >= 0)
             texture.coordinatesIndex = uvSet;
         this.fitToSize(texture);
         this.wearInstead(texture);
+    }
+
+    /** Babylon's procedural textures by `procedural`'s name. */
+    private static proceduralKinds: { [name: string]: new (name: string, size: number, scene: any) => ProceduralTexture } = {
+        brick: BrickProceduralTexture, wood: WoodProceduralTexture, marble: MarbleProceduralTexture,
+        grass: GrassProceduralTexture, road: RoadProceduralTexture, cloud: CloudProceduralTexture,
+        fire: FireProceduralTexture, starfield: StarfieldProceduralTexture,
+    };
+
+    /**
+     * `procedural`: a picture drawn by a shader instead of loaded (Babylon's procedural textures):
+     * `brick`, `wood`, `marble`, `grass`, `road`, `cloud`, `fire` or `starfield`, `resolution`
+     * pixels square (default 256). Its settings are `procedural-` attributes named after Babylon's
+     * properties: `procedural-number-of-bricks-width="20"`, `procedural-brick-color="#a03020"`
+     * (a number, a `#rrggbb` colour or `"r g b"`).
+     */
+    private procedural(): Texture {
+        let kind = this.getAttribute("procedural").trim().toLowerCase();
+        let Kind = GardenTexture.proceduralKinds[kind];
+        if (!Kind) {
+            console.warn(`<garden-texture procedural="${kind}">: one of ${Object.keys(GardenTexture.proceduralKinds).join(", ")}.`);
+            Kind = BrickProceduralTexture;
+        }
+        let resolution = Number(this.getAttribute("resolution"));
+        let texture = new Kind(this.id || kind, resolution > 0 ? resolution : 256, this.getScene());
+        for (let attr of Array.from(this.attributes)) {
+            if (!attr.name.startsWith("procedural-"))
+                continue;
+            let key = attr.name.slice("procedural-".length).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+            let text = attr.value.trim();
+            let words = text.split(/[\s,]+/);
+            let value: any = text.startsWith("#") ? Color3.FromHexString(text.slice(0, 7))
+                : words.length == 3 && words.every(w => Number.isFinite(Number(w))) ? new Color3(...words.map(Number) as [number, number, number])
+                : Number(text);
+            if (!(key in texture))
+                console.warn(`<garden-texture procedural="${kind}"> has no ${key}.`);
+            else if (value instanceof Color3 || Number.isFinite(value))
+                (texture as any)[key] = value;
+        }
+        GardenTexture.owned.add(texture);
+        return texture;
     }
 
     /** The picture as it is, stretched over the face (Babylon's own `Texture`). */
