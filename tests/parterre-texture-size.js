@@ -5,8 +5,10 @@
 // "up" points. A picture of one size must cover that size on a box room's long and short walls, a
 // polygon room's walls, a round room's wall, a free-standing wall, floors, the ground's pieces and a
 // dome's inside. The control: the same rooms with a -repeat count, where a count covers a different
-// size on a box wall and a polygon wall (Sue's item 24, 2026-11-06).
-// Needs the sibling C:\Jollify\parterre checkout and dotnet:  node tests/parterre-texture-size.js
+// size on a box wall and a polygon wall (Sue's item 24, 2026-11-06). The box's south wall and the round
+// room's wall have a door cut in them: after the cut, the doorway's small reveal shares the wall's material
+// and once set the repeat for the whole wall (Ickworth, 2026-12-05).
+// Needs the sibling C:\Jollify\parterre checkout (or PARTERRE=<path>) and dotnet:  node tests/parterre-texture-size.js
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -14,7 +16,7 @@ const { execFileSync } = require("child_process");
 const { chromium } = require("playwright-core");
 
 const ROOT = path.resolve(__dirname, "..");
-const PARTERRE = path.resolve(ROOT, "..", "parterre");
+const PARTERRE = process.env.PARTERRE || path.resolve(ROOT, "..", "parterre");
 const OUT = path.join(os.tmpdir(), "juel-garden-parterre-texture-size");
 const ORIGIN = "http://parterre.test";
 const CHROME = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
@@ -37,6 +39,8 @@ const PLAN = `<svg xmlns="http://www.w3.org/2000/svg">
 <polygon data-fixture="room" data-id="poly" points="400,0 560,0 600,80 400,120" data-walls-texture="t/poly.png" data-walls-size="1.5 1"/>
 <circle data-fixture="room" data-id="round" cx="800" cy="60" r="60" data-roof="dome"
         data-walls-texture="t/round.png" data-walls-size="1.5 1" data-roof-inside-texture="t/dome.png" data-roof-inside-size="1"/>
+<rect data-fixture="opening" data-between="box" x="140" y="74" width="40" height="12"/>
+<rect data-fixture="opening" data-between="round" x="780" y="110" width="40" height="20"/>
 <rect data-fixture="wall" data-id="w" x="0" y="300" width="300" height="6" data-walls-texture="t/wall.png" data-walls-size="1.5 1"/>
 <rect data-fixture="room" data-id="cbox" x="0" y="500" width="320" height="80" data-walls-texture="t/cbox.png" data-walls-repeat="4 3"/>
 <polygon data-fixture="room" data-id="cpoly" points="400,500 560,500 600,580 400,620" data-walls-texture="t/cpoly.png" data-walls-repeat="4 3"/>
@@ -137,11 +141,11 @@ function measureInPage() {
             }
         };
 
-        report("brick", true);       // the box room's north, south and west walls (16 m and 4 m long)
+        report("brick", true);       // the box room's north, south (a door cut in it) and west walls (16 m and 4 m long)
         report("east", true);        // its east side, a size of its own
         report("floor", false);
         report("poly", true);        // a polygon room's walls, laid in metres by juel-garden
-        report("round", true, 0.1);  // a round room's wall, swept round its ring
+        report("round", true, 0.1);  // a round room's wall, swept round its ring, a door cut in it
         report("wall", true);        // a free-standing wall
         report("ground", false);     // the ground, cut into pieces round the rooms
         report("dome", false, 0.25); // a dome's inside: curved, so only roughly
