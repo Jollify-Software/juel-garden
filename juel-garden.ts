@@ -65,6 +65,7 @@ export * from "./src/Components/Part";
 export * from "./src/Components/Clip";
 export * from "./src/Components/ModelViewer";
 export * from "./src/Components/Animation";
+export * from "./src/Components/Morph";
 export * from "./src/Components/HeightMap";
 export * from "./src/Components/Sky";
 export * from "./src/Components/Water";

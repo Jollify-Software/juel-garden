@@ -773,7 +773,11 @@ export abstract class GardenMesh extends GardenElement {
                 let particles: GardenParticle[] = [];
 
                 for (let el of (<HTMLElement[]>Array.prototype.slice.call(this.children))) {
-                    if (el.matches('garden-animation')) {
+                    if (el.matches('garden-morph')) {
+                        // Before the animations: one may animate the target's influence.
+                        await (el as any).whenReady;
+                        await (el as any).applyTo?.(this.mesh);
+                    } else if (el.matches('garden-animation')) {
                         animations.push(el as GardenAnimation);
                     } else if (el.matches('garden-particle')) {
                         particles.push(el as GardenParticle);
