@@ -13,6 +13,9 @@ import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Material } from "@babylonjs/core/Materials/material";
 import { GridMaterial } from "@babylonjs/materials/grid/gridMaterial";
+import { WaterMaterial } from "@babylonjs/materials/water/waterMaterial";
+import { Vector2 } from "@babylonjs/core/Maths/math.vector";
+import { resolveElements } from "../Utils/resolveElements";
 import { PBRMetallicRoughnessMaterial } from "@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial";
 
 /**
@@ -74,6 +77,8 @@ const colourConverter = {
  * **Physically based** (`metallic`, `roughness`, 0 to 1): a `PBRMetallicRoughnessMaterial`,
  * `colour` its base colour; it needs the scene's environment (`<garden-environment>`) to look
  * right, as glTF models do. See {@link buildMetallicRoughness}.
+ *
+ * **Water** (`water`): Babylon's `WaterMaterial`, a rippling, reflecting sea; see {@link buildWater}.
  *
  * **Grid** (`grid`): Babylon's `GridMaterial`, lines in world space: `grid-ratio` (metres
  * between lines, default 1), `major-every` (default 10), `minor-visibility` (0 to 1),
@@ -245,10 +250,21 @@ export class GardenMaterial extends GardenElement {
 
     /** A shader material sets a changed `uniform-` attribute in place; anything else rebuilds it. */
     protected get handlesChanges() {
-        return this.material instanceof ShaderMaterial;
+        return this.material instanceof ShaderMaterial || (this.material as any) instanceof WaterMaterial;
     }
 
+    /** A water material's attributes that change in place. */
+    private static readonly WaterLook = ["colour", "colour-blend", "wind-force", "wind-direction", "wave-height", "wave-length", "wave-speed", "bump-height"];
+
     async updated(changed?: Map<PropertyKey, unknown>) {
+        if ((this.material as any) instanceof WaterMaterial && changed?.size) {
+            let keys = [...changed.keys()].map(String);
+            if (keys.every(key => GardenMaterial.WaterLook.includes(key))) {
+                this.waterLook(this.material as any);
+                return;
+            }
+            this.unbuild();
+        }
         if (this.material instanceof ShaderMaterial && changed?.size) {
             let keys = [...changed.keys()].map(String);
             if (keys.every(key => key.startsWith("uniform-"))) {
@@ -285,6 +301,10 @@ export class GardenMaterial extends GardenElement {
         }
         if (this.hasAttribute("metallic") || this.hasAttribute("roughness")) {
             this.buildMetallicRoughness();
+            return;
+        }
+        if (this.hasAttribute("water") && this.getAttribute("water") != "false") {
+            await this.buildWater();
             return;
         }
 
@@ -405,6 +425,70 @@ export class GardenMaterial extends GardenElement {
             material.backFaceCulling = false;
         this.wear(material);
         this.endBuild();
+    }
+
+    /**
+     * `water`: Babylon's `WaterMaterial`, a sea or lake surface that ripples, reflects and refracts
+     * (on a `<garden-ground>` with `subdivisions`, as its waves move the vertices). A
+     * `<garden-texture type="bump">` child is its ripples' normal map. `colour` (the water's,
+     * default a deep blue), `colour-blend` (how much of it over the reflection, 0 to 1),
+     * `wind-force` (how fast the ripples run; negative runs them back), `wind-direction` (`"x y"`),
+     * `wave-height`, `wave-length`, `wave-speed`, `bump-height` (how strong the ripples are),
+     * `render-size` (the reflection's picture, default 512 pixels square). `reflect`: what it
+     * reflects and refracts: a selector (`reflect="#sky, #sea-bed"`), or bare for every other mesh
+     * in the scene; without it, only its colour and ripples. The numbers change at once.
+     */
+    private async buildWater() {
+        let scene = this.getScene();
+        let size = Number(this.getAttribute("render-size"));
+        let material = new WaterMaterial(this.id || "water", scene, size > 0 ? new Vector2(size, size) : undefined);
+        GardenMaterial.owned.add(material);
+        this.waterLook(material);
+        for (let textureEl of this.getTextures())
+            if (textureEl.type == "bump")
+                material.bumpTexture = textureEl.texture;
+        this.wear(material);
+        this.endBuild();
+        // What it reflects: once the document's meshes are there.
+        let reflect = this.getAttribute("reflect");
+        if (reflect == null)
+            return;
+        await GardenElement.whenDocumentReady();
+        let meshes: AbstractMesh[] = [];
+        if (reflect.trim() == "") {
+            // Not the water itself (which may not be wearing it yet).
+            let own = this.parentElement as any;
+            meshes = scene.meshes.filter(m => m.material !== material && (m as any).element !== own && !(own?.mesh && m.isDescendantOf(own.mesh)));
+        } else {
+            for (let el of resolveElements<any>(reflect)) {
+                await el.whenReady;
+                let mesh: AbstractMesh = el.mesh ?? el.getNode?.();
+                if (mesh)
+                    meshes.push(mesh, ...mesh.getChildMeshes(false));
+            }
+        }
+        if ((this.material as any) === material)
+            for (let mesh of meshes)
+                material.addToRenderList(mesh);
+    }
+
+    /** The water's numbers and colour, onto `material`: again on a change, without a rebuild. */
+    private waterLook(material: WaterMaterial) {
+        let num = (name: string) => {
+            let v = this.getAttribute(name);
+            return v != null && v.trim() != "" && Number.isFinite(Number(v)) ? Number(v) : null;
+        };
+        if (this.colour)
+            material.waterColor = this.colour;
+        material.colorBlendFactor = num("colour-blend") ?? material.colorBlendFactor;
+        material.windForce = num("wind-force") ?? material.windForce;
+        material.waveHeight = num("wave-height") ?? material.waveHeight;
+        material.waveLength = num("wave-length") ?? material.waveLength;
+        material.waveSpeed = num("wave-speed") ?? material.waveSpeed;
+        material.bumpHeight = num("bump-height") ?? material.bumpHeight;
+        let wind = (this.getAttribute("wind-direction") ?? "").trim().split(/[\s,]+/).filter(w => w).map(Number);
+        if (wind.length == 2 && wind.every(Number.isFinite))
+            material.windDirection = new Vector2(wind[0], wind[1]);
     }
 
     /**
