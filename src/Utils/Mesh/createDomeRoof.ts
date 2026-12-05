@@ -141,6 +141,10 @@ function createBaseCap(
  * footprint instead of the `width` x `depth` rectangle -- so a dome over a rotunda
  * or an apsidal room doesn't leave cap corners overhanging the walls.
  *
+ * `rise` is how high it rises as a multiple of the shorter footprint radius: 1 (the
+ * default) is a half-ellipsoid, less is a shallow saucer dome (Ickworth's Rotunda), more
+ * an egg-shaped one.
+ *
  * @category Utilities
  */
 export function createDomeRoof(
@@ -153,14 +157,16 @@ export function createDomeRoof(
     insideMaterial: Material = null,
     outsideTextureTransform: DomeTextureTransform = DEFAULT_DOME_TEXTURE_TRANSFORM,
     insideTextureTransform: DomeTextureTransform = DEFAULT_DOME_TEXTURE_TRANSFORM,
-    outline?: Vector2[]
+    outline?: Vector2[],
+    rise: number = 1
 ): Mesh {
     const radiusX = width / 2;
     const radiusZ = depth / 2;
     // The dome's height (how far it rises) follows the *shorter* footprint dimension,
     // same as a real vault -- basing it on the longer one would make a tall, spike-like
     // dome over an elongated rectangle instead of a naturally proportioned one.
-    const radiusY = Math.min(radiusX, radiusZ);
+    // `rise` scales it: a saucer dome rises less than half its width.
+    const radiusY = Math.min(radiusX, radiusZ) * (rise > 0 ? rise : 1);
 
     const innerRadiusX = Math.max(radiusX - thickness, 0.01);
     const innerRadiusZ = Math.max(radiusZ - thickness, 0.01);

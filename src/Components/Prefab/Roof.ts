@@ -39,7 +39,8 @@ interface RoofContainer {
  *
  * Attributes: `type` (`"flat"|"dome"|"cone"`), `thickness`, `overhang` (extend
  * the roof this far past the walls all round -- eaves; default `0`), `pitch`
- * (`"cone"` only -- rise as a multiple of the base radius, default `1`), `clip`
+ * (`"cone"` and `"dome"` -- rise as a multiple of the base radius, default `1`: a
+ * dome's 1 is a half-ellipsoid, `0.4` a shallow saucer dome), `clip`
  * (default on; `clip="false"` lets the roof overhang square -- otherwise a
  * dome/slab is trimmed to a curved room's footprint plus `overhang`, so no
  * corners hang past the walls), and for `type="dome"`:
@@ -212,7 +213,7 @@ export class GardenRoof extends GardenMesh {
 
                     mesh = createDomeRoof("roof", rw, rd, scene, thickness,
                         outsideMaterial, insideMaterial, outsideTextureTransform, insideTextureTransform,
-                        outline);
+                        outline, this.pitch || 1);
 
                     // The dome's inside faces mostly away from the scene's main overhead
                     // light (worst at the apex, where an inward normal points straight down),
