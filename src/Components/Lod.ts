@@ -55,7 +55,7 @@ export class GardenLod extends GardenElement {
 
     /** Adds (or moves) this level on `master`; its parent calls this again for a new mesh. */
     async applyTo(master: Mesh) {
-        let levelEl = Array.from(this.children).find(c => "mesh" in c) as GardenMesh;
+        let levelEl = Array.from(this.children).find(c => typeof (c as any).setMesh == "function") as GardenMesh;
         if (levelEl)
             await levelEl.whenReady;
         this.removeLevel();

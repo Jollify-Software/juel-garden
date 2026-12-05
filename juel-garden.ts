@@ -72,6 +72,7 @@ export * from "./src/Components/Lod";
 export * from "./src/Components/Bone";
 export * from "./src/Components/GodRays";
 export * from "./src/Components/Decal";
+export * from "./src/Components/Panel3D";
 export * from "./src/Utils/TrailFlowPlugin";
 export * from "./src/Components/HeightMap";
 export * from "./src/Components/Sky";
