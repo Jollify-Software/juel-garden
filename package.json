@@ -130,6 +130,7 @@
     "test:water-material": "node tests/water-material.js",
     "test:bone": "node tests/bone.js",
     "test:god-rays": "node tests/god-rays.js",
+    "test:decal": "node tests/decal.js",
     "test:throw": "node tests/throw.js",
     "test:sprite": "node tests/sprite.js",
     "test:viewport": "node tests/viewport.js",
