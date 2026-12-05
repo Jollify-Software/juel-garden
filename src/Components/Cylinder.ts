@@ -6,7 +6,8 @@ import { GardenMesh } from "../GardenMesh";
  * A cylinder (or, with a low `tessellation`, a prism -- see {@link "Components/Prefab/Column"!GardenColumn}
  * and the roof cone in {@link "Components/Prefab/House"!GardenHouse}), via Babylon's `MeshBuilder.CreateCylinder`.
  *
- * Attributes: `diameter`, `height`, `tessellation` (plus the common
+ * Attributes: `diameter`, `height`, `tessellation`, `diameter-top` and `diameter-bottom`
+ * (a cone, or a cut-off one, with `diameter-top="0"`) (plus the common
  * {@link GardenMesh} set).
  *
  * @example

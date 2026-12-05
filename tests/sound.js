@@ -1,6 +1,7 @@
 // Browser test of <garden-sound> on Babylon's AudioEngineV2: spatial sounds attach to
 // their parent's mesh and follow it, ambient ones don't, play()/stop() and play-on/stop-on
-// work, garden-sound-end fires, and the spatial attributes reach the Babylon sound.
+// work, garden-sound-end fires, the spatial attributes reach the Babylon sound and change it
+// while it plays (panning too), and `show` draws the cones.
 // Run after a build: npm run test:sound.
 const { run } = require("./harness");
 
@@ -66,6 +67,33 @@ run(`
         return document.getElementById("voice").sound.spatial._subGraph._subNodes.Spatial.position.asArray().map(n => +n.toFixed(2));
     });
     check("a spatial sound follows its moving mesh", followed[0] == 10 && followed[2] == 5, JSON.stringify(followed));
+
+    // The spatial attributes are live, and `show` draws the cones (and redraws them).
+    await page.evaluate(() => {
+        const el = document.getElementById("voice");
+        el.setAttribute("distance-model", "linear");
+        el.setAttribute("max-distance", "15");
+        el.setAttribute("panning", "hrtf");
+        el.setAttribute("directional", "45 90");
+        el.setAttribute("show", "");
+    });
+    await frames(3);
+    const live = await page.evaluate(() => {
+        const el = document.getElementById("voice"), sp = el.sound.spatial;
+        const shown = el._shown.map(m => ({ parent: m.parent?.element?.id, size: +m.getBoundingInfo().boundingSphere.radius.toFixed(1), edges: !!m.edgesRenderer }));
+        return { model: sp.distanceModel, max: sp.maxDistance, panning: sp.panningModel,
+            cone: [sp.coneInnerAngle, sp.coneOuterAngle].map(n => +(n * 180 / Math.PI).toFixed(1)), shown };
+    });
+    check("distance-model, max-distance, panning and directional change on the playing sound",
+        live.model == "linear" && live.max == 15 && live.panning == "HRTF" && live.cone[0] == 45 && live.cone[1] == 90, JSON.stringify(live));
+    check("show: two cones (inner, outer) on the sound's mesh, with edges", live.shown.length == 2 && live.shown.every(m => m.parent == "speaker" && m.edges), JSON.stringify(live.shown));
+    await page.evaluate(() => { const el = document.getElementById("voice"); el.removeAttribute("directional"); });
+    await frames(3);
+    const ball = await page.evaluate(() => document.getElementById("voice")._shown.length);
+    await page.evaluate(() => document.getElementById("voice").removeAttribute("show"));
+    await frames(3);
+    const none = await page.evaluate(() => document.getElementById("voice")._shown.length);
+    check("without directional, show is one ball; without show, nothing", ball == 1 && none == 0, `${ball} then ${none}`);
 
     // A new `url` builds again with one set of play-on/stop-on listeners on the parent (counted
     // through the DevTools protocol); removal takes them back.

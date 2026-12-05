@@ -12,6 +12,8 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Node } from "@babylonjs/core/node";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import "@babylonjs/core/Rendering/edgesRenderer";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { CSG } from "@babylonjs/core/Meshes/csg";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -92,6 +94,11 @@ const shapeByTag: {[tag: string]: PhysicsShapeType} = {
  * `layer-mask` (a number, `0x...` hex allowed) is the mesh's Babylon `layerMask`
  * (its parts' too): only cameras whose `layer-mask` shares a bit with it see it
  * (see {@link "Components/Camera"!GardenCamera}).
+ *
+ * `visible="false"` builds the mesh (and its parts) but doesn't draw it: an operand of a
+ * `<garden-boolean>`, a body only physics needs, a shape a script shows later.
+ * `visibility` (0 to 1) fades the whole mesh, whatever its material (Babylon's `visibility`).
+ * `edges="#rrggbb width"` draws its sharp edges as lines (Babylon's edges renderer).
  *
  * `rendering-group` (0 to 3, default 0) is the mesh's Babylon `renderingGroupId` (its
  * parts' too): each group draws over the ones before it, so a mesh in group 1 is never
@@ -275,6 +282,16 @@ export abstract class GardenMesh extends GardenElement {
             for (let part of [mesh as any].concat(mesh.getChildMeshes(false)))
                 part.renderingGroupId = Number.isInteger(group) && group >= 0 && group <= 3 ? group : 0;
         }
+        if (this.hasAttribute("visibility")) {
+            let v = Number(this.getAttribute("visibility"));
+            for (let part of [mesh as AbstractMesh].concat(mesh.getChildMeshes(false)))
+                part.visibility = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+        }
+        if (this.getAttribute("visible") == "false")
+            for (let part of [mesh as AbstractMesh].concat(mesh.getChildMeshes(false)))
+                part.isVisible = false;
+        if (this.hasAttribute("edges"))
+            this.showEdges(mesh);
 
         if (this.hasAttribute("grid"))
             this.makeGrid(mesh);
@@ -283,6 +300,20 @@ export abstract class GardenMesh extends GardenElement {
             this.attachPhysics(mesh);
         GardenMesh.disposeUnworn(worn);
         this.builtParts = new WeakSet<Node>([mesh as Node].concat(mesh.getDescendants(false)));
+    }
+
+    /**
+     * `edges="#rrggbb width"`: the mesh's edges drawn as lines (Babylon's edges renderer), in that
+     * colour (`#rrggbbaa` too; default black) and width (default 1); only edges between faces
+     * meeting at a sharp angle, so a sphere shows its outline and a cut, not every triangle.
+     */
+    private showEdges(mesh: Mesh) {
+        let words = this.getAttribute("edges").trim().split(/\s+/).filter(w => w);
+        let colour = words.find(w => w.startsWith("#"));
+        let width = Number(words.find(w => !w.startsWith("#")) ?? 1);
+        mesh.enableEdgesRendering();
+        mesh.edgesWidth = Number.isFinite(width) ? width : 1;
+        mesh.edgesColor = colour ? (colour.length > 7 ? Color4.FromHexString(colour) : Color3.FromHexString(colour).toColor4()) : new Color4(0, 0, 0, 1);
     }
 
     /** What this element's last build made (anything else under its mesh was added later). */

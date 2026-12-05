@@ -12,6 +12,7 @@ import { GardenGlow } from "./Glow";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Material } from "@babylonjs/core/Materials/material";
+import { GridMaterial } from "@babylonjs/materials/grid/gridMaterial";
 
 /**
  * The vertex shader a `<garden-material>` with only a `fragment` gets: the mesh drawn where it
@@ -68,6 +69,10 @@ const colourConverter = {
  * fills its texture block of that name (and then the textures saved in it aren't
  * loaded), and `input-<name>="value"` sets its input block of that name: a
  * number, or 2–4 numbers for a vector or colour).
+ *
+ * **Grid** (`grid`): Babylon's `GridMaterial`, lines in world space: `grid-ratio` (metres
+ * between lines, default 1), `major-every` (default 10), `minor-visibility` (0 to 1),
+ * `colour` (between the lines), `line-colour`, `opacity`, `back-faces`; see {@link buildGrid}.
  *
  * **Glow:** in a scene with a `<garden-glow>`, `glow` draws the meshes wearing this material
  * into the glow with the material itself (Babylon's `referenceMeshToUseItsOwnMaterial`), not
@@ -255,6 +260,10 @@ export class GardenMaterial extends GardenElement {
             await this.buildShader();
             return;
         }
+        if (this.hasAttribute("grid") && this.getAttribute("grid") != "false") {
+            this.buildGrid();
+            return;
+        }
 
         let material = new StandardMaterial("material", this.getScene());
         GardenMaterial.owned.add(material);
@@ -342,6 +351,36 @@ export class GardenMaterial extends GardenElement {
         this.wear(material);
         if (this.hasAttribute("glow") || this.hasAttribute("glow-input"))
             this.glowWithOwnMaterial(material);
+        this.endBuild();
+    }
+
+    /**
+     * `grid`: Babylon's `GridMaterial` -- lines every `grid-ratio` metres in world space (default 1),
+     * every `major-every`th one a major line (default 10), the others drawn at `minor-visibility`
+     * (0 to 1, default 0.33): `colour` between the lines (default black), `line-colour` (default
+     * teal), `opacity`, `back-faces`. Unlit. A floor to measure by, a debug sphere, a holodeck.
+     */
+    private buildGrid() {
+        let material = new GridMaterial(this.id || "grid", this.getScene());
+        GardenMaterial.owned.add(material);
+        let num = (name: string) => {
+            let v = this.getAttribute(name);
+            return v != null && v.trim() != "" && Number.isFinite(Number(v)) ? Number(v) : null;
+        };
+        if (this.colour)
+            material.mainColor = this.colour;
+        let line = this.getAttribute("line-colour");
+        if (line)
+            material.lineColor = colourConverter.fromAttribute(line);
+        material.gridRatio = num("grid-ratio") ?? material.gridRatio;
+        material.majorUnitFrequency = num("major-every") ?? material.majorUnitFrequency;
+        material.minorUnitVisibility = num("minor-visibility") ?? material.minorUnitVisibility;
+        if (this.opacity != null && this.opacity < 1)
+            material.opacity = Math.max(0, this.opacity);
+        let backFaces = this.getAttribute("back-faces");
+        if (backFaces != null && backFaces != "false")
+            material.backFaceCulling = false;
+        this.wear(material);
         this.endBuild();
     }
 
