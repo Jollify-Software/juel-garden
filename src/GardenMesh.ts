@@ -25,6 +25,7 @@ import { GardenParticle } from "./Components/Particle";
 import { Vector3Convert } from "./Converters/Vector3Convert";
 import { GardenElement } from "./GardenElement";
 import { GardenMaterial } from "./Components/Material";
+import { GardenOutline } from "./Components/Outline";
 import { Modifier } from "./Modifiers/Modifier";
 import { GardenPhysics, elementOfBody } from "./Components/Physics";
 
@@ -101,6 +102,8 @@ const shapeByTag: {[tag: string]: PhysicsShapeType} = {
  * `<garden-boolean>`, a body only physics needs, a shape a script shows later.
  * `visibility` (0 to 1) fades the whole mesh, whatever its material (Babylon's `visibility`).
  * `edges="#rrggbb width"` draws its sharp edges as lines (Babylon's edges renderer).
+ * `outline` (`always`, `hover` or `pick`) draws a crisp outline round it, over everything: see
+ * {@link "Components/Outline"!GardenOutline}.
  *
  * `rendering-group` (0 to 3, default 0) is the mesh's Babylon `renderingGroupId` (its
  * parts' too): each group draws over the ones before it, so a mesh in group 1 is never
@@ -321,7 +324,12 @@ export abstract class GardenMesh extends GardenElement {
                 part.isVisible = false;
         if (this.hasAttribute("edges"))
             this.showEdges(mesh);
+        if (this.hasAttribute("outline") || this.wasOutlined) {
+            this.wasOutlined = this.hasAttribute("outline");
+            GardenOutline.attach(this, this.getScene());
+        }
     }
+    private wasOutlined = false;
 
     /** What this element's last build made (anything else under its mesh was added later). */
     private builtParts = new WeakSet<Node>();
