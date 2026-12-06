@@ -171,7 +171,7 @@
     "url": "git+https://github.com/Jollify-Software/juel-garden.git"
   },
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/Jollify-Software/juel-garden/issues"
   },
