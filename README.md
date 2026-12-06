@@ -834,3 +834,6 @@ I should also say that this is the first Open Source project I have created, so 
 * [WebXR](https://doc.babylonjs.com/divingDeeper/webXR/introToWebXR) is now available via a `<garden-webxr>` component (a sibling of `<garden-camera>`, same pattern as `<garden-light>`) -- see the [temple example](examples/Structures/temple.html) or the dedicated [webxr example](examples/Camera/webxr.html). It shows an "enter VR/AR" button when the browser/device supports it and does nothing otherwise, so `<garden-camera>` stays a full mouse/keyboard fallback either way.
   * Teleportation only works on meshes passed in as the `floor` attribute (defaults to every `<garden-ground>`) -- a room's floor is fused into the same collision mesh as its walls/ceiling, so interior rooms aren't teleport-targets yet. Worth revisiting once rooms expose their floor as a separate mesh.
 
+## Licence
+
+Juel Garden is under the [MIT licence](LICENCE.md). Copyright (c) 2021-2026 Luke O'Brien.
