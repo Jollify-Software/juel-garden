@@ -16,6 +16,7 @@ import { StaticConvert } from "../Converters/StaticConvert";
 import { Vector3Convert } from "../Converters/Vector3Convert";
 import { GardenElement } from "../GardenElement";
 import { GardenMesh } from "../GardenMesh";
+import { HtmlTexture } from "../HtmlTexture";
 import { tween } from "../Utils/tween";
 import { WaypointButtons } from "./WaypointButtons";
 
@@ -90,6 +91,8 @@ export class GardenWaypoint extends GardenElement {
     dwellProgress: number = 0;
     private reticle: Mesh;
     private nextRing: Mesh;
+    /** Whether the reticle is hidden now, because the centre of view is on a card of words. */
+    private reticleOff = false;
     private looking: GardenMesh | undefined;
     private lookedMs = 0;
     /** The stops are being resolved: a second update meanwhile (another property set before the document was ready) leaves them to it. */
@@ -223,6 +226,7 @@ export class GardenWaypoint extends GardenElement {
         this.domes.clear();
         this.panoramaShown = "";
         this.reticle = null;
+        this.reticleOff = false;
         this.nextRing = null;
     }
 
@@ -305,6 +309,13 @@ export class GardenWaypoint extends GardenElement {
         if (!(this.dwell > 0) || !scene.activeCamera) return;
         const pick = scene.pickWithRay(scene.activeCamera.getForwardRay(200), m => m.isPickable && m.isEnabled());
         const wp = pick?.hit ? this.stopOf(pick.pickedMesh) : undefined;
+        // On a card of words that isn't a stop, the reticle steps aside so it isn't drawn over them.
+        const onCard = !!pick?.hit && !wp && HtmlTexture.onMesh(pick.pickedMesh);
+        if (onCard != this.reticleOff) {
+            this.reticleOff = onCard;
+            for (const m of this.markers)
+                if (m !== this.nextRing) m.setEnabled(!onCard);
+        }
         const current = this.waypoints[this.index];
         if (!wp || wp === current || wp !== this.looking) {
             this.looking = wp && wp !== current ? wp : undefined;
