@@ -105,6 +105,12 @@ import { GardenScene } from "./Scene";
  * <garden-camera type="follow" target="#car" radius="8" height-offset="3"></garden-camera>
  * ```
  *
+ * `fov-mode` (any perspective type): which way the camera's field of view is held. `vertical` (the
+ * default, as Babylon) keeps what's seen top to bottom, so a tall phone sees less across;
+ * `horizontal` keeps what's seen across; `fit` holds it along the screen's narrower side (across on a
+ * portrait phone, top to bottom on a landscape screen), kept as the screen turns or is resized. A
+ * card or a sign that fills a landscape view then still fits across a portrait phone.
+ *
  * `near` and `far` (metres, any type) are the clip planes; Babylon's near plane of 1 m
  * clips a small model seen from close by:
  *
@@ -138,6 +144,8 @@ export class GardenCamera extends GardenElement {
     @property({ type: Number }) near: number;
     /** The far clip plane, in metres (the camera's `maxZ`, default 10000). A change applies in place. */
     @property({ type: Number }) far: number;
+    /** Which way the field of view is held: `vertical` (default), `horizontal` or `fit` (the narrower side); see the class notes. */
+    @property({ attribute: "fov-mode" }) fovMode: string;
 
     camera: Camera;
 
@@ -269,6 +277,25 @@ export class GardenCamera extends GardenElement {
         this.observe(engine.onResizeObservable, fit);
     }
 
+    /** `fov-mode`: the field of view held top to bottom, across, or along the narrower side (`fit`, kept on resize). */
+    private applyFovMode(scene: Scene) {
+        let camera = this.camera, mode = this.fovMode.trim().toLowerCase();
+        if (mode == "horizontal")
+            camera.fovMode = Camera.FOVMODE_HORIZONTAL_FIXED;
+        else if (mode == "fit") {
+            let engine = scene.getEngine();
+            let fit = () => {
+                camera.fovMode = (engine.getAspectRatio(camera) || 1) < 1
+                    ? Camera.FOVMODE_HORIZONTAL_FIXED
+                    : Camera.FOVMODE_VERTICAL_FIXED;
+            };
+            fit();
+            this.observe(engine.onResizeObservable, fit);
+        }
+        else
+            camera.fovMode = Camera.FOVMODE_VERTICAL_FIXED;
+    }
+
     /** Babylon reads the keys from the canvas: a page that's only a scene gives it the focus, unless the visitor is already in something. */
     private static takeKeys(sceneEl: GardenScene) {
         if (sceneEl.embedded || window.top != window || !sceneEl.canvas) return;
@@ -384,6 +411,8 @@ export class GardenCamera extends GardenElement {
             this.applyOrtho(scene);
         if (this.near != null || this.far != null)
             this.applyClipPlanes();
+        if (this.fovMode)
+            this.applyFovMode(scene);
         GardenCamera.arrange(sceneEl, scene);
 
         let controls = this.getAttribute("controls");
