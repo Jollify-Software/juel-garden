@@ -54,6 +54,13 @@ run(`
     // The joystick: drag the knob up.
     const box = await page.locator(".garden-walk-joystick").boundingBox();
     check("walk-joystick=\"always\" shows the thumb pad", !!box);
+    // Rounds W9.9 (Maisie): the pad says what it is, a word just above the ring.
+    const word = await page.evaluate(() => {
+        const pad = document.querySelector(".garden-walk-joystick"), label = pad?.querySelector(".garden-walk-joystick-label");
+        const r = label?.getBoundingClientRect(), p = pad?.getBoundingClientRect();
+        return { text: label?.textContent, title: pad?.title, above: !!r && !!p && r.bottom <= p.top && r.height > 0 };
+    });
+    check("the thumb pad says what it is (\"Walk\", above the ring)", word.text == "Walk" && word.title == "Walk" && word.above, JSON.stringify(word));
     before = await get("p");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
