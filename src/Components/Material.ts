@@ -12,6 +12,11 @@ import { GardenGlow } from "./Glow";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Material } from "@babylonjs/core/Materials/material";
+import { GridMaterial } from "@babylonjs/materials/grid/gridMaterial";
+import { WaterMaterial } from "@babylonjs/materials/water/waterMaterial";
+import { Vector2 } from "@babylonjs/core/Maths/math.vector";
+import { resolveElements } from "../Utils/resolveElements";
+import { PBRMetallicRoughnessMaterial } from "@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial";
 
 /**
  * The vertex shader a `<garden-material>` with only a `fragment` gets: the mesh drawn where it
@@ -62,12 +67,22 @@ const colourConverter = {
  * shows, a lamp's bulb), `wireframe` (drawn as its edges, a bounding box shown),
  * `back-faces` (both sides drawn, a single sheet seen from behind), `opacity` (0 clear to 1 solid: below 1
  * the material is see-through and both faces draw -- glass, water, a
- * glazed roof), `node` (a node material instead -- the Node Material Editor's
+ * glazed roof; `back-faces="false"` keeps a see-through solid's far side hidden, a tinted bubble), `node` (a node material instead -- the Node Material Editor's
  * output, as a JSON file's URL or `#ID` on Babylon's snippet server: shaders,
  * water, anti-tiling grounds, effects; a `<garden-texture block="name">` child
  * fills its texture block of that name (and then the textures saved in it aren't
  * loaded), and `input-<name>="value"` sets its input block of that name: a
  * number, or 2–4 numbers for a vector or colour).
+ *
+ * **Physically based** (`metallic`, `roughness`, 0 to 1): a `PBRMetallicRoughnessMaterial`,
+ * `colour` its base colour; it needs the scene's environment (`<garden-environment>`) to look
+ * right, as glTF models do. See {@link buildMetallicRoughness}.
+ *
+ * **Water** (`water`): Babylon's `WaterMaterial`, a rippling, reflecting sea; see {@link buildWater}.
+ *
+ * **Grid** (`grid`): Babylon's `GridMaterial`, lines in world space: `grid-ratio` (metres
+ * between lines, default 1), `major-every` (default 10), `minor-visibility` (0 to 1),
+ * `colour` (between the lines), `line-colour`, `opacity`, `back-faces`; see {@link buildGrid}.
  *
  * **Glow:** in a scene with a `<garden-glow>`, `glow` draws the meshes wearing this material
  * into the glow with the material itself (Babylon's `referenceMeshToUseItsOwnMaterial`), not
@@ -216,15 +231,40 @@ export class GardenMaterial extends GardenElement {
         });
     }
 
+    /**
+     * A `<garden-texture>` into its `type` slot of `material` (default `diffuse`; on a PBR
+     * material, a glTF model's, `diffuse` is its albedo); a `lightmap` with `shadow` is used as
+     * a shadow map.
+     */
+    static wearTexture(material: any, textureEl: GardenTexture) {
+        let type = textureEl.type ?? "diffuse";
+        if (type == "diffuse" && !("diffuseTexture" in material) && "albedoTexture" in material)
+            type = "albedo";
+        material[`${type}Texture`] = textureEl.texture;
+        if (type == "lightmap" && textureEl.hasAttribute("shadow") && textureEl.getAttribute("shadow") != "false")
+            material.useLightmapAsShadowmap = true;
+    }
+
     /** Materials a `<garden-material>` built: a mesh's rebuild or removal leaves them alone. */
     static owned = new WeakSet<object>();
 
     /** A shader material sets a changed `uniform-` attribute in place; anything else rebuilds it. */
     protected get handlesChanges() {
-        return this.material instanceof ShaderMaterial;
+        return this.material instanceof ShaderMaterial || (this.material as any) instanceof WaterMaterial;
     }
 
+    /** A water material's attributes that change in place. */
+    private static readonly WaterLook = ["colour", "colour-blend", "wind-force", "wind-direction", "wave-height", "wave-length", "wave-speed", "bump-height"];
+
     async updated(changed?: Map<PropertyKey, unknown>) {
+        if ((this.material as any) instanceof WaterMaterial && changed?.size) {
+            let keys = [...changed.keys()].map(String);
+            if (keys.every(key => GardenMaterial.WaterLook.includes(key))) {
+                this.waterLook(this.material as any);
+                return;
+            }
+            this.unbuild();
+        }
         if (this.material instanceof ShaderMaterial && changed?.size) {
             let keys = [...changed.keys()].map(String);
             if (keys.every(key => key.startsWith("uniform-"))) {
@@ -255,6 +295,18 @@ export class GardenMaterial extends GardenElement {
             await this.buildShader();
             return;
         }
+        if (this.hasAttribute("grid") && this.getAttribute("grid") != "false") {
+            this.buildGrid();
+            return;
+        }
+        if (this.hasAttribute("metallic") || this.hasAttribute("roughness")) {
+            this.buildMetallicRoughness();
+            return;
+        }
+        if (this.hasAttribute("water") && this.getAttribute("water") != "false") {
+            await this.buildWater();
+            return;
+        }
 
         let material = new StandardMaterial("material", this.getScene());
         GardenMaterial.owned.add(material);
@@ -275,12 +327,12 @@ export class GardenMaterial extends GardenElement {
             material.backFaceCulling = false;
         if (this.opacity != null && this.opacity < 1) {
             material.alpha = Math.max(0, this.opacity);
-            // See-through: the far side shows, so draw back faces too.
-            material.backFaceCulling = false;
+            // See-through: the far side shows, so draw back faces too -- unless back-faces="false".
+            material.backFaceCulling = this.getAttribute("back-faces") == "false";
         }
 
         for (let textureEl of this.getTextures())
-            material[`${textureEl.type ?? "diffuse"}Texture`] = textureEl.texture;
+            GardenMaterial.wearTexture(material, textureEl);
 
         this.wear(material);
         this.endBuild();
@@ -337,11 +389,143 @@ export class GardenMaterial extends GardenElement {
         GardenMaterial.owned.add(material);
         if (this.opacity != null && this.opacity < 1) {
             material.alpha = Math.max(0, this.opacity);
-            material.backFaceCulling = false;
+            material.backFaceCulling = this.getAttribute("back-faces") == "false";
         }
         this.wear(material);
         if (this.hasAttribute("glow") || this.hasAttribute("glow-input"))
             this.glowWithOwnMaterial(material);
+        this.endBuild();
+    }
+
+    /**
+     * `grid`: Babylon's `GridMaterial` -- lines every `grid-ratio` metres in world space (default 1),
+     * every `major-every`th one a major line (default 10), the others drawn at `minor-visibility`
+     * (0 to 1, default 0.33): `colour` between the lines (default black), `line-colour` (default
+     * teal), `opacity`, `back-faces`. Unlit. A floor to measure by, a debug sphere, a holodeck.
+     */
+    private buildGrid() {
+        let material = new GridMaterial(this.id || "grid", this.getScene());
+        GardenMaterial.owned.add(material);
+        let num = (name: string) => {
+            let v = this.getAttribute(name);
+            return v != null && v.trim() != "" && Number.isFinite(Number(v)) ? Number(v) : null;
+        };
+        if (this.colour)
+            material.mainColor = this.colour;
+        let line = this.getAttribute("line-colour");
+        if (line)
+            material.lineColor = colourConverter.fromAttribute(line);
+        material.gridRatio = num("grid-ratio") ?? material.gridRatio;
+        material.majorUnitFrequency = num("major-every") ?? material.majorUnitFrequency;
+        material.minorUnitVisibility = num("minor-visibility") ?? material.minorUnitVisibility;
+        if (this.opacity != null && this.opacity < 1)
+            material.opacity = Math.max(0, this.opacity);
+        let backFaces = this.getAttribute("back-faces");
+        if (backFaces != null && backFaces != "false")
+            material.backFaceCulling = false;
+        this.wear(material);
+        this.endBuild();
+    }
+
+    /**
+     * `water`: Babylon's `WaterMaterial`, a sea or lake surface that ripples, reflects and refracts
+     * (on a `<garden-ground>` with `subdivisions`, as its waves move the vertices). A
+     * `<garden-texture type="bump">` child is its ripples' normal map. `colour` (the water's,
+     * default a deep blue), `colour-blend` (how much of it over the reflection, 0 to 1),
+     * `wind-force` (how fast the ripples run; negative runs them back), `wind-direction` (`"x y"`),
+     * `wave-height`, `wave-length`, `wave-speed`, `bump-height` (how strong the ripples are),
+     * `render-size` (the reflection's picture, default 512 pixels square). `reflect`: what it
+     * reflects and refracts: a selector (`reflect="#sky, #sea-bed"`), or bare for every other mesh
+     * in the scene; without it, only its colour and ripples. The numbers change at once.
+     */
+    private async buildWater() {
+        let scene = this.getScene();
+        let size = Number(this.getAttribute("render-size"));
+        let material = new WaterMaterial(this.id || "water", scene, size > 0 ? new Vector2(size, size) : undefined);
+        GardenMaterial.owned.add(material);
+        this.waterLook(material);
+        for (let textureEl of this.getTextures())
+            if (textureEl.type == "bump")
+                material.bumpTexture = textureEl.texture;
+        this.wear(material);
+        this.endBuild();
+        // What it reflects: once the document's meshes are there.
+        let reflect = this.getAttribute("reflect");
+        if (reflect == null)
+            return;
+        await GardenElement.whenDocumentReady();
+        let meshes: AbstractMesh[] = [];
+        if (reflect.trim() == "") {
+            // Not the water itself (which may not be wearing it yet).
+            let own = this.parentElement as any;
+            meshes = scene.meshes.filter(m => m.material !== material && (m as any).element !== own && !(own?.mesh && m.isDescendantOf(own.mesh)));
+        } else {
+            for (let el of resolveElements<any>(reflect)) {
+                await el.whenReady;
+                let mesh: AbstractMesh = el.mesh ?? el.getNode?.();
+                if (mesh)
+                    meshes.push(mesh, ...mesh.getChildMeshes(false));
+            }
+        }
+        if ((this.material as any) === material)
+            for (let mesh of meshes)
+                material.addToRenderList(mesh);
+    }
+
+    /** The water's numbers and colour, onto `material`: again on a change, without a rebuild. */
+    private waterLook(material: WaterMaterial) {
+        let num = (name: string) => {
+            let v = this.getAttribute(name);
+            return v != null && v.trim() != "" && Number.isFinite(Number(v)) ? Number(v) : null;
+        };
+        if (this.colour)
+            material.waterColor = this.colour;
+        material.colorBlendFactor = num("colour-blend") ?? material.colorBlendFactor;
+        material.windForce = num("wind-force") ?? material.windForce;
+        material.waveHeight = num("wave-height") ?? material.waveHeight;
+        material.waveLength = num("wave-length") ?? material.waveLength;
+        material.waveSpeed = num("wave-speed") ?? material.waveSpeed;
+        material.bumpHeight = num("bump-height") ?? material.bumpHeight;
+        let wind = (this.getAttribute("wind-direction") ?? "").trim().split(/[\s,]+/).filter(w => w).map(Number);
+        if (wind.length == 2 && wind.every(Number.isFinite))
+            material.windDirection = new Vector2(wind[0], wind[1]);
+    }
+
+    /**
+     * `metallic` and/or `roughness` (0 to 1): a physically based material (Babylon's
+     * `PBRMetallicRoughnessMaterial`), lit by the scene's environment as a glTF model's is:
+     * `colour` its base colour, `emissive-colour`, `opacity`, `back-faces`, and
+     * `<garden-texture>` children (`diffuse` is its base colour's picture; `bump` its normal map).
+     */
+    private buildMetallicRoughness() {
+        let material = new PBRMetallicRoughnessMaterial(this.id || "pbr", this.getScene());
+        GardenMaterial.owned.add(material);
+        let num = (name: string, fallback: number) => {
+            let v = Number(this.getAttribute(name));
+            return this.hasAttribute(name) && Number.isFinite(v) ? v : fallback;
+        };
+        material.metallic = num("metallic", 1);
+        material.roughness = num("roughness", 1);
+        if (this.colour)
+            material.baseColor = this.colour;
+        if (this.emissiveColour)
+            material.emissiveColor = this.emissiveColour;
+        let backFaces = this.getAttribute("back-faces");
+        if (backFaces != null && backFaces != "false")
+            material.backFaceCulling = false;
+        if (this.opacity != null && this.opacity < 1) {
+            material.alpha = Math.max(0, this.opacity);
+            material.backFaceCulling = backFaces == "false";
+        }
+        for (let textureEl of this.getTextures()) {
+            let type = textureEl.type ?? "diffuse";
+            if (type == "diffuse") material.baseTexture = textureEl.texture;
+            else if (type == "bump") material.normalTexture = textureEl.texture;
+            else if (type == "emissive") material.emissiveTexture = textureEl.texture;
+            else if (type == "lightmap") material.lightmapTexture = textureEl.texture;
+            else if (type == "ambient") material.occlusionTexture = textureEl.texture;
+        }
+        this.wear(material);
         this.endBuild();
     }
 
@@ -372,7 +556,7 @@ export class GardenMaterial extends GardenElement {
         }
         GardenMaterial.owned.add(material);
         if (this.opacity != null && this.opacity < 1)
-            material.backFaceCulling = false;
+            material.backFaceCulling = this.getAttribute("back-faces") == "false";
         this.wear(material);
 
         for (let attr of Array.from(this.attributes))

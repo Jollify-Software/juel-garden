@@ -7,6 +7,8 @@ import { Observer } from "@babylonjs/core/Misc/observable";
 import { Scene } from "@babylonjs/core/scene";
 import { ParticleHelper } from "@babylonjs/core/Particles/particleHelper";
 import { ParticleSystem } from "@babylonjs/core/Particles/particleSystem";
+import { GPUParticleSystem } from "@babylonjs/core/Particles/gpuParticleSystem";
+import { Tools } from "@babylonjs/core/Misc/tools";
 import { ParticleSystemSet } from "@babylonjs/core/Particles/particleSystemSet";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -36,7 +38,9 @@ import { Weather } from "./Weather";
  * can be set from code at any time, e.g. ramped up as a storm builds.
  *
  * Attributes: `effect` (a Babylon `ParticleHelper` preset name, e.g. `"fire"`
- * -- when set, the custom attributes below are ignored), `event`
+ * -- when set, the custom attributes below are ignored; Babylon's sets load from its asset
+ * server, or from `effects-url`, a folder with the game's own copy; directly in the scene, an
+ * `emitter` point moves the whole set there), `event`
  * (`"load"` auto-plays; `"pointerdown"` toggles on click via
  * {@link "GardenMesh"!GardenMesh.modifyMesh}; anything else waits to be played on demand),
  * and for a custom system: `url`, `capacity`, `emitter`, `minemitbox`/
@@ -84,6 +88,15 @@ import { Weather } from "./Weather";
  * part of the model (and implies `surface`). The particles leave along the surface's
  * normals, unless `direction1`/`direction2` are set (then in a random direction between
  * them); `use-normals="true"|"false"` says which outright. It builds once the model has loaded.
+ *
+ * **On the graphics card:** `gpu` moves the particles on the GPU (Babylon's
+ * `GPUParticleSystem`, WebGL2): `capacity` can be a million, and `active-count` how many of
+ * them are alive at once (a slider for a phone). Without WebGL2 it falls back to the CPU with a
+ * warning (`cpu-capacity` then, else `capacity`). `element.onGpu` says which it got.
+ *
+ * **Emitter shapes:** `emitter-shape="sphere 1"` (born inside a ball, flying outwards),
+ * `"hemisphere r"`, `"cone r angle"` (degrees), `"cylinder r h"`, `"point"` (along
+ * `direction1`/`direction2`), or `"box"`, the default.
  *
  * **On and off:** `cycle="on off"` (seconds) plays the system for `on` seconds, stops it
  * for `off` (the particles out live out their lives) and repeats, from when it is played:
@@ -195,7 +208,13 @@ export class GardenParticle extends GardenElement {
             return;
         }
         if (this.effect) {
-            ParticleHelper.CreateAsync(this.effect, scene).then((set) => {
+            // `effects-url`: a folder with the game's own copy of Babylon's sets ("fire.json"...).
+            let base = ParticleHelper.BaseAssetsUrl;
+            let own = this.getAttribute("effects-url");
+            if (own) ParticleHelper.BaseAssetsUrl = own.replace(/\/$/, "");
+            let made = ParticleHelper.CreateAsync(this.effect, scene);
+            ParticleHelper.BaseAssetsUrl = base;
+            made.then((set) => {
                 // Removed for good while it was being made.
                 if (!this.parentElement) {
                     set.dispose();
@@ -214,6 +233,8 @@ export class GardenParticle extends GardenElement {
                     if (this.parentElement.hasAttribute("height"))
                         origin.y += Number(this.parentElement.getAttribute("height"));
                     set.systems.forEach(s => s.emitter = origin.clone());
+                } else if (this.emitter) {
+                    set.systems.forEach(s => s.emitter = this.emitter.clone());
                 }
                 set.start();
             });
@@ -256,8 +277,23 @@ export class GardenParticle extends GardenElement {
     private buildCustom(surfaceMesh?: AbstractMesh) {
         let scene = this.getScene();
         let sheet = (this.spriteCell ?? "").trim().split(/\s+/).map(Number).filter(n => n > 0);
-        this.particleSystem = new ParticleSystem("particles",
-            this.capacity > 0 ? this.capacity : GardenParticle.DefaultCapacity, scene, null, sheet.length > 0);
+        let capacity = this.capacity > 0 ? this.capacity : GardenParticle.DefaultCapacity;
+        // `gpu`: the particles move on the graphics card (WebGL2), hundreds of thousands of
+        // them; without WebGL2, the same system on the processor, with fewer.
+        let gpu = this.hasAttribute("gpu") && this.getAttribute("gpu") != "false";
+        this.onGpu = gpu && GPUParticleSystem.IsSupported;
+        if (gpu && !this.onGpu)
+            console.warn("<garden-particle gpu>: no GPU particles here (they need WebGL2); using the CPU.");
+        if (this.onGpu) {
+            let gpuSystem = new GPUParticleSystem("particles", { capacity }, scene);
+            let active = Number(this.getAttribute("active-count"));
+            if (this.hasAttribute("active-count") && active >= 0)
+                gpuSystem.activeParticleCount = Math.min(capacity, active);
+            this.particleSystem = gpuSystem as any;
+        } else {
+            let cpuCapacity = gpu && this.hasAttribute("cpu-capacity") ? Number(this.getAttribute("cpu-capacity")) || capacity : capacity;
+            this.particleSystem = new ParticleSystem("particles", cpuCapacity, scene, null, sheet.length > 0);
+        }
         this.particleSystem.particleTexture = new Texture(this.url, scene, false, this.getAttribute("invert-y") != "false");
 
         // Only the attributes the element sets: an unset one is `undefined`, and assigning
@@ -271,6 +307,8 @@ export class GardenParticle extends GardenElement {
         set("emitter", this.emitter); // the point at the top of the fountain
         set("minEmitBox", this.minEmitBox); // minimum box dimensions
         set("maxEmitBox", this.maxEmitBox); // maximum box dimensions
+        if (!surfaceMesh)
+            this.applyEmitterShape(ps);
 
         set("color1", this.colour1);
         set("color2", this.colour2);
@@ -364,6 +402,30 @@ export class GardenParticle extends GardenElement {
         // in the scene, no mesh plays it: event="load" starts it here.
         if (this.isPlaying || (this.event == "load" && !(this.parentElement && 'mesh' in this.parentElement)))
             this.play();
+    }
+
+    /** True when the system was made on the GPU (`gpu`, and WebGL2 has it). */
+    onGpu = false;
+
+    /**
+     * `emitter-shape`: where in the emitter particles are born, and which way they go:
+     * `"sphere r"` (inside a ball, outwards), `"hemisphere r"`, `"cone r angle"` (degrees),
+     * `"cylinder r h"`, `"point"`, or `"box"` (the default: `minemitbox`/`maxemitbox`).
+     */
+    private applyEmitterShape(ps: ParticleSystem) {
+        let words = (this.getAttribute("emitter-shape") ?? "").trim().toLowerCase().split(/\s+/).filter(w => w);
+        if (!words.length)
+            return;
+        let n = (i: number, fallback: number) => Number.isFinite(Number(words[i])) && words[i] != null ? Number(words[i]) : fallback;
+        switch (words[0]) {
+            case "sphere": ps.createSphereEmitter(n(1, 1)); break;
+            case "hemisphere": ps.createHemisphericEmitter(n(1, 1)); break;
+            case "cone": ps.createConeEmitter(n(1, 1), Tools.ToRadians(n(2, 45))); break;
+            case "cylinder": ps.createCylinderEmitter(n(1, 1), n(2, 1)); break;
+            case "point": ps.createPointEmitter(this.direction1 ?? new Vector3(0, 1, 0), this.direction2 ?? new Vector3(0, 1, 0)); break;
+            case "box": break;
+            default: console.warn(`<garden-particle emitter-shape="${words[0]}">: sphere, hemisphere, cone, cylinder, point or box.`);
+        }
     }
 
     private async buildWeather(preset: string) {

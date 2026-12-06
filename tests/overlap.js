@@ -1,7 +1,7 @@
 // Browser test of the `overlap` behaviour (garden-overlap / garden-overlap-end by world
 // boxes, by the meshes' own boxes with overlap-precise, and with a point), a
 // <garden-action> on those events setting a colour, <garden-material>'s wireframe,
-// back-faces, lighting="false" and ambient-colour, the scene's ambient-colour, and
+// back-faces (and back-faces="false" on a see-through one), lighting="false" and ambient-colour, the scene's ambient-colour, and
 // <garden-light shadow-filter>. Run after a build: npm run test:overlap.
 const { run } = require("./harness");
 
@@ -18,6 +18,8 @@ run(`
   </garden-sphere>
   <garden-sphere id="precise" diameter="2" position="-2 5 0" overlap="#tilted" overlap-precise></garden-sphere>
   <garden-sphere id="pointy" diameter="2" position="-30 5 0" overlap-point="-30 0 0"></garden-sphere>
+  <garden-sphere id="glass" position="30 0 0"><garden-material colour="#ff0000" opacity="0.7"></garden-material></garden-sphere>
+  <garden-sphere id="bubble" position="34 0 0"><garden-material colour="#ff0000" opacity="0.7" back-faces="false"></garden-material></garden-sphere>
 </garden-scene>`, async ({ page, check, frames }) => {
     await page.waitForFunction(() => document.getElementById("pointy").mesh && document.getElementById("tilted").mesh?.material?.wireframe);
     await page.evaluate(() => {
@@ -61,6 +63,9 @@ run(`
     });
     check("garden-material: wireframe, back-faces, lighting=\"false\", ambient-colour",
         m.wire && !m.culling && m.unlit && m.ambient == "#FFFFFF", JSON.stringify(m));
+    const see = await page.evaluate(() => ["glass", "bubble"].map(id => document.getElementById(id).mesh.material).map(m => ({ alpha: m.alpha, culling: m.backFaceCulling })));
+    check("opacity draws both faces; back-faces=\"false\" keeps the far side hidden",
+        see[0].alpha == 0.7 && !see[0].culling && see[1].alpha == 0.7 && see[1].culling, JSON.stringify(see));
     check("scene ambient-colour", m.sceneAmbient == "#333333", JSON.stringify(m));
     check("shadow-filter=\"blur-exponential\"", m.blurEsm && !m.pcf, JSON.stringify(m));
 

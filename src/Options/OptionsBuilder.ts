@@ -23,6 +23,8 @@ export module OptionsBuilder {
         'depth': FloatSetter('depth'),
         'state': StringSetter('state'),
         'diameter': FloatSetter('diameter'),
+        'diameter-top': FloatSetter('diameter-top', 'diameterTop'),
+        'diameter-bottom': FloatSetter('diameter-bottom', 'diameterBottom'),
         'maxdistance': FloatSetter('maxdistance', 'maxDistance'),
         'segments': FloatSetter('segments'),
         'thickness': FloatSetter('thickness'),

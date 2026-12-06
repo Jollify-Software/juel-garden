@@ -1,3 +1,4 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { EnvironmentHelper } from "@babylonjs/core/Helpers/environmentHelper";
 import "@babylonjs/core/Helpers/sceneHelpers";
@@ -20,6 +21,9 @@ import { GardenElement } from "../GardenElement";
  *   `ground-y` (moves the ground up or down, default 0).
  * - `sky` (default on; `"false"` for none), `sky-size` (default 20).
  * - `colour` -- the backdrop's main colour (Babylon's `setMainColor`).
+ * - `position` -- where the ground and sky are centred, at exactly `ground-size` and `sky-size`.
+ *   Without it Babylon grows them to the scene's size (as it is when the element builds) and
+ *   centres them on it.
  *
  * `element.helper` is the Babylon `EnvironmentHelper`.
  *
@@ -67,6 +71,13 @@ export class GardenEnvironment extends GardenElement {
             enableGroundShadow: this.hasAttribute("ground-shadow") && on("ground-shadow"),
             environmentTexture: this.getAttribute("texture") ?? undefined,
         };
+        // `position`: the backdrop centred there, at exactly its sizes (otherwise Babylon grows
+        // them to the scene's size, as it is when the element builds, and centres them on it).
+        let at = (this.getAttribute("position") ?? "").trim().split(/[\s,]+/).map(Number);
+        if (at.length == 3 && at.every(Number.isFinite)) {
+            options.sizeAuto = false;
+            options.rootPosition = new Vector3(at[0], at[1], at[2]);
+        }
         for (let key in options)
             if (options[key] === undefined) delete options[key];
         this.builtIn = scene;

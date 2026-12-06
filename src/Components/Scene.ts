@@ -1,5 +1,5 @@
 import { AudioEngineV2 } from "@babylonjs/core/AudioV2/abstractAudio/audioEngineV2";
-import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { CreateAudioEngineAsync } from "@babylonjs/core/AudioV2/webAudio/webAudioEngine";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { IAction } from "@babylonjs/core/Actions/action";
@@ -49,7 +49,8 @@ Tools.CorsBehavior = (url: string) => (/^https?:\/\//i.test(String(url)) ? "anon
  * `<garden-animation property="fogDensity">` inside the scene animates them.
  *
  * `ambient-colour` (live) is the scene's ambient light, added to every material by
- * its own `ambient-colour` (see {@link GardenMaterial}).
+ * its own `ambient-colour` (see {@link GardenMaterial}). `clear-colour` (live) is the
+ * background where nothing is drawn: black for space, white for a page (`#rrggbbaa` too).
  *
  * **Picking** (what's under the pointer, what's along a line): {@link pick} and
  * {@link pickRay} give the element hit -- a mesh's, a model's (any of its parts) or a
@@ -106,6 +107,8 @@ export class GardenScene extends LitElement {
     @property({ type: Number, attribute: "fog-start" }) fogStart: number;
     @property({ type: Number, attribute: "fog-end" }) fogEnd: number;
     @property({ attribute: "ambient-colour" }) ambientColour: string;
+    /** The background where nothing is drawn (Babylon's `clearColor`): `#rrggbb`, `#rrggbbaa` or `"r g b"`. */
+    @property({ attribute: "clear-colour" }) clearColour: string;
     /** How much smaller than the canvas the scene is drawn: Babylon's hardware scaling level. */
     @property({ type: Number }) scaling: number;
     /** Babylon's scene performance priority: `compatible` (default), `intermediate` or `aggressive`. */
@@ -184,6 +187,7 @@ export class GardenScene extends LitElement {
         this.applyFog();
         if (this.scene && this.ambientColour)
             this.scene.ambientColor = this.ambientColour.startsWith("#") ? Color3.FromHexString(this.ambientColour) : Color3Convert.fromString(this.ambientColour);
+        this.applyClearColour();
         if (this.engine && this.engine.getHardwareScalingLevel() != (this.scaling > 0 ? this.scaling : 1))
             this.engine.setHardwareScalingLevel(this.scaling > 0 ? this.scaling : 1);
         if (changed.has("embedded") && this.scene)
@@ -194,6 +198,24 @@ export class GardenScene extends LitElement {
                 this.scene.performancePriority = priority;
         }
     }
+
+    /** `clear-colour` onto the scene (Babylon's default blue-grey again when it's taken away). */
+    private applyClearColour() {
+        if (!this.scene)
+            return;
+        let value = this.clearColour?.trim();
+        if (!value) {
+            if (this._clearSet)
+                this.scene.clearColor = new Color4(0.2, 0.2, 0.3, 1);
+            this._clearSet = false;
+            return;
+        }
+        this.scene.clearColor = value.startsWith("#")
+            ? (value.length > 7 ? Color4.FromHexString(value) : Color3.FromHexString(value).toColor4())
+            : Color3Convert.fromString(value).toColor4();
+        this._clearSet = true;
+    }
+    private _clearSet = false;
 
     /** `performance` as Babylon's priority: 0 backward compatible, 1 intermediate, 2 aggressive. */
     static performancePriority(value: string): ScenePerformancePriority {

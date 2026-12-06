@@ -70,6 +70,14 @@ export class WalkInput {
         return this.pad ? [this.pad] : [];
     }
 
+    /** True while a jump is asked for: Space, or the first gamepad's A button. */
+    get jumping(): boolean {
+        if (this.keys.has(" "))
+            return true;
+        let gamepad = navigator.getGamepads?.().find(g => g?.connected);
+        return !!gamepad?.buttons[0]?.pressed;
+    }
+
     /** The direction asked for now: x right, y forward. */
     read(): { x: number, y: number } {
         let k = this.keys;
