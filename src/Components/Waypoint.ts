@@ -54,6 +54,12 @@ import { WaypointButtons } from "./WaypointButtons";
  * the origin is straight below or above it (Parterre's slide platforms look at their
  * panels; its first automatic platform is at the origin).
  *
+ * With `fade-others`, a stop's `look-at` element (a selector: Parterre's card of words) is drawn
+ * only while you're at that stop or flying to it; the other stops' fade out as you set off, and
+ * are switched off (so they can't be picked). Stops in a row each face back along it, so without
+ * this the next card up the line shows through the one you're reading (a Jollify VR
+ * presentation, W9.5). Opt-in: without it every element stays as drawn.
+ *
  * Methods: {@link next} and {@link previous} fly along the order;
  * {@link go} flies to a stop by its index; {@link back} flies to the stop you're on again,
  * from wherever the camera has been moved. Each move fires
@@ -81,6 +87,8 @@ export class GardenWaypoint extends GardenElement {
     @property({ converter: (v: string | null) => v != null && v !== "false" }) buttons: boolean = false;
     /** With `buttons`, the words on the button that turns you back to the stop's `look-at` after a drag has turned the view away. */
     @property({ attribute: "back-label" }) backLabel: string = "Back to the card";
+    /** Only the current stop's `look-at` element is drawn; the others' fade out (bare or `"true"`; `"false"` or absent: all drawn). */
+    @property({ attribute: "fade-others", converter: (v: string | null) => v != null && v !== "false" }) fadeOthers: boolean = false;
     /** The on-screen buttons, while built with `buttons`. */
     stepButtons: WaypointButtons | null = null;
     /** How many stops the order has (0 until built). */
@@ -111,6 +119,10 @@ export class GardenWaypoint extends GardenElement {
     panoramaShown = "";
     /** Seconds a stop's photo takes to fade in or out. */
     static readonly PanoramaFade = 1;
+    /** With `fade-others`, each `look-at` element's latest fade. */
+    private lookFades = new Map<Element, number>();
+    /** Seconds a stop's `look-at` element takes to fade in or out, with `fade-others`. */
+    static readonly LookAtFade = 0.5;
 
     connectedCallback() {
         super.connectedCallback();
@@ -174,6 +186,12 @@ export class GardenWaypoint extends GardenElement {
 
             this.disposeBuilt();
             this.showPanorama(first, 0, scene);
+            if (this.fadeOthers) {
+                // Every stop's look-at element built (panels are made after their platforms), then only the first's drawn.
+                await Promise.all(this.waypoints.map(stop => this.lookSelectorOf(stop))
+                    .filter(Boolean).map(s => GardenElement.resolveReady(s!).catch(() => undefined)));
+                this.showLookAts(0, scene);
+            }
             const pointer = scene.onPointerObservable.add((pointerInfo) => {
                 switch (pointerInfo.type) {
                     case PointerEventTypes.POINTERDOWN:
@@ -359,7 +377,42 @@ export class GardenWaypoint extends GardenElement {
         this.stepButtons?.update();
         this.placeNextRing();
         this.showPanorama(wp, GardenWaypoint.PanoramaFade);
+        this.showLookAts(GardenWaypoint.LookAtFade);
         this.dispatchEvent(new CustomEvent("waypoint-changed", { detail: { index }, bubbles: true, composed: true }));
+    }
+
+    /** `stop`'s `look-at` when it is a selector (not an `"x y z"` point), else undefined. */
+    private lookSelectorOf(stop: Element | undefined): string | undefined {
+        const value = stop?.getAttribute("look-at")?.trim();
+        return value && !/^[-+\d.eE\s]+$/.test(value) ? value : undefined;
+    }
+
+    /**
+     * With `fade-others`: fades the current stop's `look-at` element in over `seconds` and every
+     * other stop's out, switching those off once faded (W9.5). Does nothing without it.
+     */
+    private showLookAts(seconds: number, scene = this.getScene()) {
+        if (!this.fadeOthers || !scene || !this.waypoints?.length) return;
+        const current = this.lookSelectorOf(this.waypoints[this.index]);
+        const shown = current ? document.querySelector(current) : null;
+        this.waypoints.forEach(stop => {
+            const selector = this.lookSelectorOf(stop);
+            const element = selector ? document.querySelector(selector) as GardenMesh | null : null;
+            const mesh = element?.mesh;
+            if (!element || !mesh) return;
+            const parts = [mesh as AbstractMesh].concat(mesh.getChildMeshes(false));
+            const to = element === shown ? 1 : 0;
+            const from = mesh.isEnabled() ? mesh.visibility : 0;
+            if (from === to && mesh.isEnabled() === (to === 1)) return;
+            mesh.setEnabled(true);
+            // A newer fade of this element (a quick Next, Next) takes over from this one.
+            const fade = (this.lookFades.get(element) ?? 0) + 1;
+            this.lookFades.set(element, fade);
+            const set = (v: number) => { for (const part of parts) part.visibility = v; };
+            const done = () => { if (this.lookFades.get(element) === fade && to === 0) mesh.setEnabled(false); };
+            if (seconds <= 0) { set(to); done(); return; }
+            tween(scene, seconds, k => { if (this.lookFades.get(element) === fade) set(from + (to - from) * k); }).then(done);
+        });
     }
 
     /**

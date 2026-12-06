@@ -772,6 +772,10 @@ same-origin or CORS-enabled.
 
 A `<garden-waypoint>` stop with `look-at` (a selector or `"x y z"`) turns the camera to face it
 while flying there (`npm run test:waypoint-look`); Parterre's slide platforms look at their panels.
+With **`fade-others`** on the `<garden-waypoint>`, only the current stop's `look-at` element (a
+selector) is drawn: the others fade out as you set off and are switched off, so they can't be picked.
+Stops in a row that each face back along it (Parterre's automatic path) otherwise show the next card
+up the line through the one you're reading. Opt-in. Test: `node tests/waypoint-fade-others.js`.
 
 Its stops are resolved once, after the document is parsed: an update that arrives meanwhile (a
 property set by a script while the page is still loading) leaves them to the first, so they are
