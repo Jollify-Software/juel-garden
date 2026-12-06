@@ -31,6 +31,11 @@ export interface ThumbPadOptions {
      * a touch screen with a mouse attached, the left of a scene can still be clicked, dragged and looked round with.
      */
     touchOnly?: boolean;
+    /**
+     * A word shown just above the ring, saying what it does (also its title, for a screen reader): the
+     * built-in walk pad's is "Walk", so a person who brings it up by touching a corner knows what it is.
+     */
+    label?: string;
 }
 
 /** A touch shorter than this (ms), that moves less than {@link TapSlop} px, is a tap. */
@@ -74,6 +79,16 @@ export class ThumbPad {
         knob.style.cssText = `position:absolute;left:${(size - knobSize) / 2 - 2}px;top:${(size - knobSize) / 2 - 2}px;width:${knobSize}px;
             height:${knobSize}px;border-radius:50%;background:rgba(${rgb},.65);pointer-events:none;`;
         base.appendChild(knob);
+        if (o.label) {
+            base.title = o.label;
+            base.setAttribute("aria-label", o.label);
+            let word = document.createElement("div");
+            word.className = o.className + "-label";
+            word.textContent = o.label;
+            word.style.cssText = `position:absolute;left:-24px;right:-24px;bottom:100%;margin-bottom:6px;text-align:center;
+                font:600 14px/1.2 system-ui,sans-serif;color:rgba(${rgb},.9);text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none;`;
+            base.appendChild(word);
+        }
 
         let grab = base;
         if (o.mode == "floating") {

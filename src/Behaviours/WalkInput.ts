@@ -66,7 +66,7 @@ export class WalkInput {
         }
         let j = this.joystick;
         if (!this.pad && this.host && !this.disposed && (j == "always" || (j == "auto" && ThumbPad.touchScreen)))
-            this.pad = new ThumbPad(this.host, "left", "garden-walk-joystick");
+            this.pad = new ThumbPad(this.host, { side: "left", className: "garden-walk-joystick", label: "Walk" });
         return this.pad ? [this.pad] : [];
     }
 
