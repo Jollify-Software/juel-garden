@@ -1,6 +1,8 @@
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import html2canvas from "html2canvas";
 import { GardenElement } from "./GardenElement";
@@ -57,6 +59,8 @@ export class HtmlTexture {
     private static sources = new WeakMap<HTMLElement, HtmlSource>();
     private static current = new WeakMap<HTMLElement, HtmlTexture>();
     private static queue: Promise<void> = Promise.resolve();
+    /** Every texture an HTML texture has made, so {@link onMesh} can tell a card's mesh. */
+    private static textures = new WeakSet<BaseTexture>();
 
     /** The default `html-resolution`. */
     static defaultResolution = 1.5;
@@ -74,6 +78,7 @@ export class HtmlTexture {
         let scene = element.getScene();
         this.texture = new DynamicTexture("HtmlTexture", { width: 4, height: 4 }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
         this.texture.anisotropicFilteringLevel = 8;
+        HtmlTexture.textures.add(this.texture);
         if (this.transparent) {
             this.texture.hasAlpha = true;
             this.texture.getContext().clearRect(0, 0, 4, 4);
@@ -253,6 +258,17 @@ export class HtmlTexture {
             this.element.prepend(source.content);
             source.host.remove();
         });
+    }
+
+    /**
+     * Whether `mesh` (or a mesh it is part of) wears an HTML texture: a card of words, say.
+     * The waypoint's reticle stays off such a mesh so it isn't drawn over the words.
+     */
+    static onMesh(mesh: AbstractMesh | null | undefined): boolean {
+        for (let m = mesh; m; m = m.parent instanceof AbstractMesh ? m.parent : null)
+            if (m.material?.getActiveTextures().some(t => HtmlTexture.textures.has(t)))
+                return true;
+        return false;
     }
 
     /** The texture `element` wears from `texture="html"` now, if any. */
