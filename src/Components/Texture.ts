@@ -354,8 +354,9 @@ export class GardenTexture extends GardenElement {
     fitted?: { width: number; height: number };
 
     /**
-     * Metres per unit of UV on the first mesh found wearing `texture` (or the submesh whose material
-     * does, in a multi-material room), as {@link metresPerUv}; null when none wears it yet.
+     * Metres per unit of UV on the first mesh found wearing `texture` (or, in a multi-material room,
+     * every submesh whose material does, measured together), as {@link metresPerUv}; null when none
+     * wears it yet.
      */
     static wornBy(scene: Scene, texture: Texture): { u: number; v: number } | null {
         let found = GardenTexture.wearer(scene, texture);
@@ -370,9 +371,13 @@ export class GardenTexture extends GardenElement {
                 continue;
             let found: { u: number; v: number } | null = null;
             if (material.subMaterials) {
-                for (let sub of mesh.subMeshes ?? [])
-                    if (GardenTexture.wears(material.subMaterials[sub.materialIndex], texture) && (found = GardenTexture.metresPerUv(mesh, sub)))
-                        break;
+                // All of them at once: once <garden-structure> has cut a doorway (CSG), a wall's
+                // material is on several submeshes, the doorway's small reveal often first. Measured
+                // alone, the reveal set the repeat for the whole wall, and stretched it (Ickworth's
+                // Rotunda: 1.5 repeats round a 107 m ring); together, the area-weighted median is the wall's.
+                let subs = (mesh.subMeshes ?? []).filter(sub => GardenTexture.wears(material.subMaterials[sub.materialIndex], texture));
+                if (subs.length)
+                    found = GardenTexture.metresPerUv(mesh, subs);
             } else if (GardenTexture.wears(material, texture))
                 found = GardenTexture.metresPerUv(mesh);
             if (found)
@@ -401,21 +406,23 @@ export class GardenTexture extends GardenElement {
     }
 
     /**
-     * Metres per unit of UV along u and along v, over the triangles of `subMesh` (all of `mesh`'s
-     * when none), in world space: a box face's UVs run 0..1 over the face, a polygon wall's run one
-     * per metre, a swept wall's 0..1 along its whole path. The area-weighted median, not the mean:
-     * a wall's thin top and ends (and a dome's steep rim) lay the picture very differently from the
-     * faces people look at, and they mustn't pull the answer. Null when the mesh has no UVs or no
-     * triangle with any area.
+     * Metres per unit of UV along u and along v, over the triangles of `subMesh` (or of several
+     * submeshes together; all of `mesh`'s when none), in world space: a box face's UVs run 0..1 over
+     * the face, a polygon wall's run one per metre, a swept wall's 0..1 along its whole path. The
+     * area-weighted median, not the mean: a wall's thin top and ends (and a dome's steep rim, and a
+     * doorway's reveal) lay the picture very differently from the faces people look at, and they
+     * mustn't pull the answer. Null when the mesh has no UVs or no triangle with any area.
      */
-    static metresPerUv(mesh: AbstractMesh, subMesh?: SubMesh): { u: number; v: number } | null {
+    static metresPerUv(mesh: AbstractMesh, subMesh?: SubMesh | SubMesh[]): { u: number; v: number } | null {
         let positions = mesh.getVerticesData(VertexBuffer.PositionKind), uvs = mesh.getVerticesData(VertexBuffer.UVKind), indices = mesh.getIndices();
         if (!positions || !uvs || !indices)
             return null;
         let world = mesh.computeWorldMatrix(true);
         let at = (i: number) => Vector3.TransformCoordinates(new Vector3(positions![i * 3], positions![i * 3 + 1], positions![i * 3 + 2]), world);
-        let start = subMesh?.indexStart ?? 0, end = start + (subMesh?.indexCount ?? indices.length);
+        let ranges = subMesh == null ? [{ start: 0, end: indices.length }]
+            : (Array.isArray(subMesh) ? subMesh : [subMesh]).map(s => ({ start: s.indexStart, end: s.indexStart + s.indexCount }));
         let faces: { u: number; v: number; w: number }[] = [];
+        for (let { start, end } of ranges)
         for (let t = start; t + 2 < end; t += 3) {
             let [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]];
             let p0 = at(a), e1 = at(b).subtract(p0), e2 = at(c).subtract(p0);

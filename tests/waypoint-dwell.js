@@ -15,6 +15,7 @@ run(`
   <garden-cylinder id="a" height="0.2" diameter="1.5" position="0 0.1 -8"></garden-cylinder>
   <garden-cylinder id="b" height="0.2" diameter="1.5" position="8 0.1 4"></garden-cylinder>
   <garden-cylinder id="c" height="0.2" diameter="1.5" position="-8 0.1 4"></garden-cylinder>
+  <garden-plane id="card" width="4" height="2" position="0 3 -20" texture="html"><h2>Words on a card</h2></garden-plane>
 </garden-scene>`, async ({ page, check, errors }) => {
     await page.waitForFunction(() => document.querySelector("garden-scene").scene?.getFrameId() > 20, null, { timeout: 30000 });
     const state = () => page.evaluate(() => {
@@ -42,11 +43,23 @@ run(`
     s = await state();
     check("control: looking at the sky doesn't move you", s.index === 0 && s.progress === 0, JSON.stringify(s));
 
+    // A card of words (an HTML texture) that isn't a stop: the reticle steps aside so it isn't
+    // drawn over the words (W9.9); on the sky (above) and on a stop it shows.
+    const shown = () => page.evaluate(() => ["waypoint-reticle-outline", "waypoint-reticle-ring", "waypoint-reticle"]
+        .map(n => document.querySelector("garden-scene").scene.getMeshByName(n).isEnabled()));
+    check("on the sky the reticle shows", (await shown()).every(x => x), JSON.stringify(await shown()));
+    await lookAt("card");
+    await page.waitForTimeout(300);
+    check("on a card of words the reticle is hidden", (await shown()).every(x => !x), JSON.stringify(await shown()));
+    s = await state();
+    check("…and nothing fills", s.progress === 0 && s.index === 0, JSON.stringify(s));
+
     // Look at c (not the next one: any stop in view): the reticle fills, then you fly there.
     await lookAt("c");
     await page.waitForTimeout(250);
     const mid = await state();
     check("looking at a stop fills the reticle part way", mid.progress > 0.1 && mid.progress < 1 && mid.index === 0, JSON.stringify(mid));
+    check("…and the reticle shows again off the card", (await shown()).every(x => x), JSON.stringify(await shown()));
     await page.waitForFunction(() => document.querySelector("garden-waypoint").index === 2, null, { timeout: 4000 }).catch(() => {});
     s = await state();
     check("…and after `dwell` you go there (c)", s.index === 2, JSON.stringify(s));
