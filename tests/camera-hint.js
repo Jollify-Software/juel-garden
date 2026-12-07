@@ -20,6 +20,8 @@ run(`
     const words = await page.locator(".garden-camera-hint").textContent();
     // The harness is a touch screen. Keys for a mouse and keyboard are checked in the app's walk.
     check("the words suit a touch screen", /Tap the floor/.test(words), words);
+    // W10.4: the left half is the walk stick, where a drag walks rather than looks: the words say so.
+    check("the words say the left half walks (its stick is there)", !!(await page.evaluate(() => document.getElementById("cam").touchMove)) && /left half/.test(words) && /Drag on the right/.test(words), words);
     await setActive("cam");
     await page.waitForTimeout(200);
     check("they show", await opacity() == "1");
