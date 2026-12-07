@@ -16,7 +16,10 @@ import type { GardenMesh } from "./GardenMesh";
  * ```
  *
  * `data-answer` holds the right choices, 0-based (`"0,2"`: several, and then each is chosen or not, right only when
- * exactly those are chosen; one: choosing another replaces it), as a deck's `<juel-quiz>`. Nothing shows which is
+ * exactly those are chosen; one: choosing another replaces it), as a deck's `<juel-quiz>`. The choices are mixed
+ * as a deck's are, seeded by the question so every screen (and the deck) shows the same order; two or fewer keep
+ * theirs, and `data-no-shuffle` keeps the written order (see {@link shuffle}). `data-answer` counts in the written
+ * order; {@link answer}, {@link chosen} and the event's indices count in the order shown. Nothing shows which is
  * right until the quiz is checked: then the right choices get the class `right`, a wrong choice `wrong`, the quiz
  * `checked` and `is-right` or `is-wrong`, the result line says so (with the right answer when it was wrong), the
  * explanation (`.garden-quiz-why`) shows, and the check button says "Try again", which clears it. A chosen choice
@@ -67,7 +70,10 @@ export class HtmlQuiz {
     checked = false;
 
     private constructor(readonly root: HTMLElement, readonly element: GardenMesh) {
-        this.answer = (root.dataset.answer ?? "").split(",").map(s => s.trim()).filter(s => /^\d+$/.test(s)).map(Number);
+        const written = (root.dataset.answer ?? "").split(",").map(s => s.trim()).filter(s => /^\d+$/.test(s)).map(Number);
+        const order = HtmlQuiz.shuffle(root);
+        // The key is written in the source order: turned into places on the card.
+        this.answer = written.map(i => order.indexOf(i)).filter(i => i >= 0).sort((a, b) => a - b);
         this.multiple = this.answer.length > 1 || root.hasAttribute("data-multiple");
         root.addEventListener("click", this.onClick);
     }
@@ -88,6 +94,52 @@ export class HtmlQuiz {
             window.addEventListener("keyup", HtmlQuiz.onKeyUp, true);
         }
         return quiz;
+    }
+
+    /**
+     * Mixes the choices as a deck's `<juel-quiz>` does, so a quiz shows the same order on a card as in the deck:
+     * seeded by the question's words (FNV-1a, then mulberry32 and Fisher–Yates, as juel's `QuizState`), so every
+     * screen agrees; two or fewer choices (yes/no) keep their order, and so does a quiz with `data-no-shuffle`.
+     * Moves the `<li>`s and returns the order shown, as source indices (also kept in `data-order`).
+     */
+    static shuffle(root: HTMLElement): number[] {
+        const list = root.querySelector<HTMLElement>(".garden-quiz-choices");
+        const items = list ? Array.from(list.children).filter((el): el is HTMLElement => el.tagName == "LI") : [];
+        const order = items.map((_, i) => i);
+        if (list && items.length > 2 && !root.hasAttribute("data-no-shuffle")) {
+            const question = Array.from(root.children).find(el => !el.matches("ul, ol, blockquote, script, template, .garden-quiz-check, .garden-quiz-result"));
+            const next = HtmlQuiz.random(HtmlQuiz.hashSeed(question?.textContent?.trim() ?? ""));
+            for (let i = order.length - 1; i > 0; i--) {
+                const j = Math.floor(next() * (i + 1));
+                [order[i], order[j]] = [order[j], order[i]];
+            }
+            for (const i of order)
+                list.appendChild(items[i]);
+        }
+        root.dataset.order = order.join(",");
+        return order;
+    }
+
+    /** A 32-bit FNV-1a hash of a string (juel's `hashSeed`). */
+    private static hashSeed(text: string): number {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < text.length; i++) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 0x01000193);
+        }
+        return h >>> 0;
+    }
+
+    /** mulberry32, a small seeded random number source (juel's `QuizState`). */
+    private static random(seed: number): () => number {
+        let a = seed >>> 0;
+        return () => {
+            a = (a + 0x6d2b79f5) >>> 0;
+            let t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
     }
 
     /** The quiz wired on `root`, if any. */

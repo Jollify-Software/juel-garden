@@ -3,7 +3,7 @@
 // The answer stays hidden until checked (no `right` class, no explanation, the right choice's pixels on the card not
 // green); a tap on the card (a real mouse click on the canvas, picked through to the content) chooses and checks;
 // one key works it all (Space or Enter: a short press steps, a held one chooses or checks); keys go to the card the
-// camera faces, and are left alone when it faces away.
+// camera faces, and are left alone when it faces away. The choices are mixed as a deck's are (seeded by the question).
 // Run after a build: npm run test:html-quiz.
 const { run } = require("./harness");
 
@@ -14,7 +14,7 @@ const html = `
   <garden-light type="hemi"></garden-light>
   <garden-plane id="card" width="3" height="2" position="0 1.5 0" texture="html" html-size="960 640" html-unlit html-input>
     <div class="card"><h1>Planets</h1>
-      <div class="garden-quiz" data-answer="1">
+      <div class="garden-quiz" data-answer="1" data-no-shuffle>
         <p>Which planet is the largest?</p>
         <ol class="garden-quiz-choices"><li>Mars</li><li>Jupiter</li><li>Venus</li></ol>
         <p class="garden-quiz-check">Check</p>
@@ -24,8 +24,14 @@ const html = `
     </div>
   </garden-plane>
   <garden-plane id="many" width="3" height="2" position="0 1.5 -8" rotation="0 180 0" texture="html" html-size="960 640" html-input>
-    <div class="garden-quiz" data-answer="0,2"><p>Which are planets?</p>
+    <div class="garden-quiz" data-answer="0,2" data-no-shuffle><p>Which are planets?</p>
       <ol class="garden-quiz-choices"><li>Mars</li><li>The Moon</li><li>Venus</li></ol><p class="garden-quiz-check">Check</p><p class="garden-quiz-result"></p></div>
+  </garden-plane>
+  <garden-plane id="mixed" width="3" height="2" position="9 1.5 0" texture="html" html-size="960 640" html-input>
+    <div><div class="garden-quiz" data-answer="1"><p>Which of these is a mammal?</p>
+      <ol class="garden-quiz-choices"><li>Snake</li><li>Whale</li><li>Eagle</li><li>Frog</li></ol><p class="garden-quiz-check">Check</p><p class="garden-quiz-result"></p></div>
+    <div class="garden-quiz" data-answer="0"><p>Is the Sun a star?</p>
+      <ol class="garden-quiz-choices"><li>Yes</li><li>No</li></ol><p class="garden-quiz-check">Check</p><p class="garden-quiz-result"></p></div></div>
   </garden-plane>
 </garden-scene>`;
 
@@ -35,7 +41,7 @@ run(html, async ({ page, check, frames }) => {
         document.getElementById("card").addEventListener("garden-html-rendered", () => setTimeout(r, 100), { once: true });
         setTimeout(r, 5000);
     }));
-    await page.waitForFunction(() => ["card", "many"].every(id => document.getElementById(id).mesh?.material?.diffuseTexture?.getSize().width > 4), null, { timeout: 20000 });
+    await page.waitForFunction(() => ["card", "many", "mixed"].every(id => document.getElementById(id).mesh?.material?.diffuseTexture?.getSize().width > 4), null, { timeout: 20000 });
     await page.waitForTimeout(800);
     await frames(5);
 
@@ -183,4 +189,28 @@ run(html, async ({ page, check, frames }) => {
         return { chosen, right: quiz.root.classList.contains("is-right") };
     });
     check("several answers: both chosen by tap, checked right", many.chosen == "0,2" && many.right, JSON.stringify(many));
+
+    // Mixed as a deck's quiz is (P1): juel's QuizState gives "Which of these is a mammal?" with four choices the order
+    // 0,2,3,1, so the card shows Snake, Eagle, Frog, Whale, and the key (Whale, written 1) is the fourth place. Two
+    // choices keep their order; data-no-shuffle (the cards above) keeps the written one.
+    const mixed = await page.evaluate(() => {
+        const roots = Array.from(document.querySelectorAll(".garden-html-host .garden-quiz"));
+        const mammal = roots.find(r => /mammal/.test(r.textContent)), sun = roots.find(r => /Sun/.test(r.textContent));
+        const words = r => Array.from(r.querySelectorAll(".garden-quiz-choices > li")).map(li => li.textContent.trim()).join();
+        const quiz = JuelGarden.HtmlQuiz.of(mammal), planets = roots.find(r => /largest/.test(r.textContent));
+        const out = { shown: words(mammal), order: mammal.dataset.order, answer: quiz?.answer.join(), sun: words(sun), sunAnswer: JuelGarden.HtmlQuiz.of(sun)?.answer.join(), written: words(planets) };
+        mammal.querySelectorAll(".garden-quiz-choices > li")[3].click();
+        mammal.querySelector(".garden-quiz-check").click();
+        out.right = mammal.classList.contains("is-right");
+        out.marked = Array.from(mammal.querySelectorAll(".garden-quiz-choices > li.right")).map(li => li.textContent.trim()).join();
+        quiz.reset();
+        mammal.querySelectorAll(".garden-quiz-choices > li")[0].click();
+        quiz.check();
+        out.wrong = mammal.querySelector(".garden-quiz-result").textContent;
+        return out;
+    });
+    check("four choices are mixed as the deck mixes them (Snake, Eagle, Frog, Whale)", mixed.shown == "Snake,Eagle,Frog,Whale" && mixed.order == "0,2,3,1", JSON.stringify(mixed));
+    check("the key follows the mixing: Whale (written 1) is the right one, in the fourth place", mixed.answer == "3" && mixed.right && mixed.marked == "Whale" && /the answer is Whale/.test(mixed.wrong), JSON.stringify(mixed));
+    check("two choices keep their order", mixed.sun == "Yes,No" && mixed.sunAnswer == "0", JSON.stringify(mixed));
+    check("data-no-shuffle keeps the written order", mixed.written == "Mars,Jupiter,Venus", JSON.stringify(mixed));
 }, { viewport: { width: 1000, height: 700 } });
