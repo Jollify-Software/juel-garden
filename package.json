@@ -91,6 +91,7 @@
     "test:walk-tap": "node tests/walk-tap.js",
     "test:camera-jump": "node tests/camera-jump.js",
     "test:camera-hint": "node tests/camera-hint.js",
+    "test:room-open": "node tests/room-open.js",
     "test:camera-fall": "node tests/camera-fall.js",
     "test:follow": "node tests/follow.js",
     "test:named-animations": "node tests/named-animations.js",
