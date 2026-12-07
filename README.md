@@ -256,6 +256,12 @@ want to route it themselves. See
 [examples/Navigation/shopping-centre.html](examples/Navigation/shopping-centre.html);
 `npm run test:link` drives it in Chrome.
 
+A `<garden-info pin="top-left">` (a venue's directory, say) sits 12 px in from
+that corner of the canvas. A page with its own buttons over that corner moves it
+in further with `--garden-pin-inset-top` (and `-left`, `-right`, `-bottom`), in
+px, on `:root` or any element above the card; it is read when the card is shown.
+Test: `node tests/info-pin-inset.js`.
+
 ## Rooms
 
 `<garden-room>` is a floor plus walls, merged into one mesh. Its `type` picks the footprint:
