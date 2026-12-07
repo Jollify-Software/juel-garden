@@ -167,6 +167,19 @@ export class GardenRoom extends GardenMesh {
      */
     @property({ type: Boolean, attribute: "walls-upright" }) wallsUpright = false;
 
+    /**
+     * A box room only: the sides left open, with no wall (a market stand's front, a counter open to the
+     * aisle): a space-separated list of `north`, `east`, `south`, `west`. The walls beside an open side run
+     * on to its edge. A rotunda, a polygon room or one with `<garden-wall>` slots ignores it (with a warning).
+     */
+    @property() open = "";
+
+    /** The sides `open` names, those that are real sides. */
+    get openSides(): Set<WallSide> {
+        return new Set((this.open ?? "").toLowerCase().split(/[\s,]+/)
+            .filter((s): s is WallSide => (WALL_SIDES as string[]).includes(s)));
+    }
+
     // Deliberately left undefined unless the attribute is actually present, so
     // updated() can fall back to whichever palette `debug-colors` selects -- a
     // field initializer would bake in the neutral palette before that flag is read.
@@ -249,6 +262,8 @@ export class GardenRoom extends GardenMesh {
             if (this.type === "polygon" && !polygon)
                 console.warn(`garden-room type="polygon" needs at least three points; building a box instead`, this);
             this.twoSlotModel = this.type === "rotunda" || polygon || Object.keys(slots).length > 0;
+            if (this.twoSlotModel && this.openSides.size)
+                console.warn(`garden-room open="${this.open}" only opens a box room's sides; this room keeps its walls`, this);
 
             let roomMesh: Mesh;
             if (this.type === "rotunda")
@@ -318,7 +333,11 @@ export class GardenRoom extends GardenMesh {
         this.wallLoop = undefined; // box rooms use <garden-structure>'s bounding-box join
         let hh = this.height / 2;
         let wt = this.walls;
-        let dt = wt * 2;
+        const open = this.openSides;
+        // East and west run between the north and south walls; where one of those is open they reach the edge.
+        const zMax = this.depth / 2 - (open.has("north") ? 0 : wt);
+        const zMin = -this.depth / 2 + (open.has("south") ? 0 : wt);
+        const sideDepth = zMax - zMin, sideZ = (zMax + zMin) / 2;
 
         let floor = MeshBuilder.CreateBox("floor", {
             width: this.width,
@@ -340,11 +359,11 @@ export class GardenRoom extends GardenMesh {
         let wallE = MeshBuilder.CreateBox("wall-east", {
             width: wt,
             height: this.height - this.thickness,
-            depth: this.depth - dt,
+            depth: sideDepth,
             wrap: this.wallsUpright,
-            faceUV: this.wallFaceUV(false, this.depth - dt, wt)
+            faceUV: this.wallFaceUV(false, sideDepth, wt)
         }, scene);
-        wallE.position = new Vector3((this.width / 2) - (wt / 2), hh, 0);
+        wallE.position = new Vector3((this.width / 2) - (wt / 2), hh, sideZ);
         wallE.material = this.matte("mat-east", colors.east, scene);
 
         let wallS = MeshBuilder.CreateBox("wall-south", {
@@ -360,16 +379,33 @@ export class GardenRoom extends GardenMesh {
         let wallW = MeshBuilder.CreateBox("wall-west", {
             width: wt,
             height: this.height - this.thickness,
-            depth: this.depth - dt,
+            depth: sideDepth,
             wrap: this.wallsUpright,
-            faceUV: this.wallFaceUV(false, this.depth - dt, wt)
+            faceUV: this.wallFaceUV(false, sideDepth, wt)
         }, scene);
-        wallW.position = new Vector3(-(this.width / 2) + (wt / 2), hh, 0);
+        wallW.position = new Vector3(-(this.width / 2) + (wt / 2), hh, sideZ);
         wallW.material = this.matte("mat-west", colors.west, scene);
 
         // [floor, north, east, south, west] -- the order fixMaterialIndices /
-        // applyMaterialSlots index subMaterials by.
-        return Mesh.MergeMeshes([floor, wallN, wallE, wallS, wallW], true, true, undefined, false, true)!;
+        // applyMaterialSlots index subMaterials by. An open side's wall is left out of the merge, but its
+        // material keeps its place in that list, so a `<garden-material slot>` still finds the right one.
+        const parts: [WallSide | "floor", Mesh][] = [["floor", floor], ["north", wallN], ["east", wallE], ["south", wallS], ["west", wallW]];
+        const materials = parts.map(([, mesh]) => mesh.material); // dispose() clears a mesh's material
+        const kept = parts.filter(([side, mesh]) => {
+            if (side !== "floor" && open.has(side)) {
+                mesh.dispose(false, false);
+                return false;
+            }
+            return true;
+        });
+        const merged = Mesh.MergeMeshes(kept.map(([, mesh]) => mesh), true, true, undefined, false, true)!;
+        if (open.size && merged.material instanceof MultiMaterial) {
+            // A fresh array, not splice(): MultiMaterial hooks its array's splice to delete only.
+            const mergedMaterials = merged.material.subMaterials.slice();
+            merged.material.subMaterials = parts.map(([side], index) =>
+                side !== "floor" && open.has(side) ? materials[index] : mergedMaterials.shift() ?? null);
+        }
+        return merged;
     }
 
     /**
