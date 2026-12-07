@@ -10,6 +10,8 @@ import { pickAlong, pickAt } from "../Utils/picking";
 const MaxTapWalk = 40;
 /** A floor faces up at least this much (the normal's y). */
 const FloorUp = 0.7;
+/** How far a tap's glide keeps the eye from a wall just past the spot tapped, metres. */
+const ClearOfWalls = 0.35;
 /** The stick fades out after this long untouched, ms. */
 const IdleFade = 4000;
 /** Walking speed at full push, metres a second (a brisk walk). */
@@ -108,11 +110,17 @@ export class CameraTouchMove {
         let eye = under ? this.camera.position.y - under.point.y : Navigation.defaultOffset.y;
         let to = hit.point.add(new Vector3(0, eye, 0));
         let from = this.camera.position;
-        // Stop a little short, so a tap at a wall's foot doesn't put the eye in the wall.
         let flat = new Vector3(to.x - from.x, 0, to.z - from.z);
         let length = flat.length();
         if (length < 0.3) return;
-        to = to.subtract(flat.scale(Math.min(0.35, length / 2) / length));
+        // Go to the spot tapped (W10.4). Only where something stands just past it at eye height (a tap at a wall's
+        // foot) stop that far short of it, so the eye doesn't end in the wall.
+        let way = flat.scale(1 / length);
+        let wall = pickAlong(this.scene, new Vector3(from.x, to.y, from.z), way, length + ClearOfWalls, { sprites: false });
+        let go = wall && wall.distance <= length + ClearOfWalls && !(wall.normal && wall.normal.y >= FloorUp)
+            ? Math.min(length, Math.max(0, wall.distance - ClearOfWalls)) : length;
+        if (go < 0.05) return;
+        to = new Vector3(from.x + way.x * go, to.y, from.z + way.z * go);
         let duration = Math.min(2200, Math.max(450, length * 220));
         this.gliding = true;
         Navigation.applyPose(this.scene, { position: to.asArray() }, duration).then(() => this.gliding = false);
