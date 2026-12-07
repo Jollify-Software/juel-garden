@@ -44,6 +44,7 @@ run(`
     const yaw1 = await page.evaluate(() => document.getElementById("cam").camera.rotation.y);
     check("…and facing the same way", Math.abs(yaw1 - yaw0) < 0.01, `${yaw0} ${yaw1}`);
 
+
     // A tap in the stick's half of the screen walks too (the zone passes taps on).
     await page.mouse.click(300, 600);
     await page.waitForTimeout(2600);
@@ -55,6 +56,25 @@ run(`
     await page.waitForTimeout(800);
     const p4 = await pos();
     check("a tap on the sky doesn't move", Math.hypot(p4[0] - p3[0], p4[2] - p3[2]) < 0.05, JSON.stringify([p3, p4]));
+
+    // W10.4: a tap goes to the spot tapped (it stopped 0.35 m short of every spot), and stops short only of a wall
+    // just past it. Taps from code at a floor point's place on the screen.
+    const tapFloor = (x, z) => page.evaluate(([x, z]) => {
+        const el = document.getElementById("cam"), s = document.querySelector("garden-scene").scene, c = s.activeCamera;
+        const e = s.getEngine(), canvas = e.getRenderingCanvas(), r = canvas.getBoundingClientRect(), V = c.position.constructor;
+        const p = V.Project(new V(x, 0, z), s.getTransformMatrix().constructor.Identity(), s.getTransformMatrix(), c.viewport.toGlobal(e.getRenderWidth(), e.getRenderHeight()));
+        const scale = r.width / e.getRenderWidth();
+        el.touchMove.tapAt(r.left + p.x * scale, r.top + p.y * scale);
+    }, [x, z]);
+    const spot = [p4[0], p4[2] + 3];
+    await tapFloor(spot[0], spot[1]);
+    await page.waitForTimeout(1800);
+    const p2b = await pos();
+    check("a tap goes to the spot tapped, not short of it", Math.hypot(p2b[0] - spot[0], p2b[2] - spot[1]) < 0.12, JSON.stringify([spot, p2b]));
+    await tapFloor(3, 29.8); // the wall's face is at z 29.85
+    await page.waitForTimeout(2600);
+    const p2c = await pos();
+    check("a tap at a wall's foot stops clear of the wall", p2c[2] < 29.85 - 0.3 && p2c[2] > 29.85 - 0.6, JSON.stringify(p2c));
 
     await page.evaluate(() => document.getElementById("cam").setAttribute("touch", "false"));
     await page.waitForFunction(() => document.getElementById("cam").camera && !document.getElementById("cam").touchMove);
