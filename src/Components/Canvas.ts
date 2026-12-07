@@ -118,21 +118,48 @@ export class GardenCanvas extends GardenMesh {
     });
     }
 
+    /** The text content's lines, from `point` down, each in its `foreground` colour; the first clears to `background`. */
+    private drawLines(canvas: DynamicTexture) {
+        let lines = this.textContent.trim().split('\n');
+        // A copy: moving `point` itself put the text lower on every rebuild.
+        let p = this.point.clone();
+        p.y += 50;
+        let colours = this.foreground.split(' ');
+        for (var i = 0; i < lines.length; i++) {
+            let txt = lines[i].trim();
+            let clear = i == 0 ? this.background : null;
+            canvas.drawText(txt, p.x + 10, p.y, this.font,
+                colours && colours[i] ? colours[i] : this.foreground, clear, true, true);
+            p.y += this.fontSize;
+        }
+    }
+
+    /**
+     * A web font (`font` naming an `@font-face` family, such as a brand's font on a sign) that hasn't loaded yet
+     * draws in the fallback, and a canvas doesn't redraw by itself: once the font has loaded, the same texture is
+     * cleared and drawn again, unless a rebuild or another font has replaced it meanwhile. A font already there,
+     * or one the page doesn't declare, draws once, as before.
+     */
+    private redrawWhenFontLoads(canvas: DynamicTexture) {
+        const fonts = typeof document != 'undefined' ? document.fonts : undefined;
+        if (!fonts) return;
+        const font = this.font, text = this.textContent.trim() || ' ';
+        let ready = true;
+        try { ready = fonts.check(font, text); } catch { return; }
+        if (ready) return;
+        fonts.load(font, text).then(() => {
+            if (this.drawn !== canvas || this.font !== font || !this.isConnected) return;
+            const size = canvas.getSize();
+            canvas.getContext().clearRect(0, 0, size.width, size.height);
+            this.drawLines(canvas);
+        }).catch(() => { /* the fallback stays */ });
+    }
+
     drawOnCanvas(canvas: DynamicTexture) {
         switch (this.content) {
             case 'text':
-                let lines = this.textContent.trim().split('\n');
-                // A copy: moving `point` itself put the text lower on every rebuild.
-                let p = this.point.clone();
-                p.y += 50;
-                let colours = this.foreground.split(' ');
-                for (var i = 0; i < lines.length; i++) {
-                    let txt = lines[i].trim();
-                    let clear = i == 0 ? this.background : null;
-                    canvas.drawText(txt, p.x + 10, p.y, this.font,
-                        colours && colours[i] ? colours[i] : this.foreground, clear, true, true);
-                    p.y += this.fontSize;
-                }
+                this.drawLines(canvas);
+                this.redrawWhenFontLoads(canvas);
                 break;
             case 'svg':
                 var svg = new Blob([this.innerHTML], {type: 'image/svg+xml'});
