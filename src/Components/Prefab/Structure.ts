@@ -447,10 +447,12 @@ export class GardenStructure extends GardenElement {
     }
 
     /**
-     * How far below a room's floor top a doorway's cut goes: a shallow groove at the
-     * threshold, inside the slab, so the cut never shows the ground through the floor.
+     * How far below a room's floor top a doorway's cut goes: none. The cut stops at the
+     * floor's top, so the threshold is level with both floors and never shows the ground.
+     * It was a 5 cm groove, which left a lip at the far wall's face that a walking
+     * camera's ellipsoid can't climb: walkers stopped in every doorway (jollify W10.4).
      */
-    static readonly THRESHOLD_GROOVE = 0.05;
+    static readonly THRESHOLD_GROOVE = 0;
 
     /**
      * Where a doorway between `a` and `b` starts: just under the higher of their floor
