@@ -23,7 +23,11 @@ import { GardenMesh } from "../../GardenMesh";
  * `pin` (`"top-left"|"top-right"|"bottom-left"|"bottom-right"`: fix the card
  * to that corner of the scene instead of tracking a mesh -- a venue's
  * directory, say; it needs no parent mesh). A pinned card's button folds it
- * to its title bar and back, rather than closing it.
+ * to its title bar and back, rather than closing it. A pinned card sits 12 px
+ * in from the canvas's edges; a page with its own buttons over that corner
+ * moves it in further with `--garden-pin-inset-top` (and `-left`, `-right`,
+ * `-bottom`), a length in px set on the card or anything above it (`:root`,
+ * say). Read when the card is shown.
  *
  * @example
  * ```html
@@ -50,6 +54,8 @@ export class GardenInfo extends GardenElement {
     private parentMesh: GardenMesh;
     private anchor: Vector3;
     private visible = false;
+    /** How far in from each canvas edge a pinned card sits (`--garden-pin-inset-*`), read on show(). */
+    private pinInsets: Record<string, number> | null = null;
     /** Set by a rebuild for a change: the new card needs its rows and its open state back. */
     private rebuilding = false;
     private wasVisible = false;
@@ -224,19 +230,30 @@ export class GardenInfo extends GardenElement {
     private placePinned(scene: Scene) {
         let rect = scene.getEngine().getRenderingCanvas().getBoundingClientRect();
         let [v, h] = this.pin.split("-");
-        let margin = 12;
+        let inset = this.pinInsets ??= this.readPinInsets();
         Object.assign(this.panel.style, {
             display: "block",
             transform: "none",
-            left: h == "left" ? `${rect.left + margin}px` : "auto",
-            right: h == "right" ? `${window.innerWidth - rect.right + margin}px` : "auto",
-            top: v == "top" ? `${rect.top + margin}px` : "auto",
-            bottom: v == "bottom" ? `${window.innerHeight - rect.bottom + margin}px` : "auto",
+            left: h == "left" ? `${rect.left + inset.left}px` : "auto",
+            right: h == "right" ? `${window.innerWidth - rect.right + inset.right}px` : "auto",
+            top: v == "top" ? `${rect.top + inset.top}px` : "auto",
+            bottom: v == "bottom" ? `${window.innerHeight - rect.bottom + inset.bottom}px` : "auto",
         });
         this.marker.style.display = "none";
     }
 
+    /** `--garden-pin-inset-<side>` in px for each side, or 12 where it isn't set. */
+    private readPinInsets(): Record<string, number> {
+        let style = getComputedStyle(this), insets: Record<string, number> = {};
+        for (let side of ["top", "left", "right", "bottom"]) {
+            let px = parseFloat(style.getPropertyValue(`--garden-pin-inset-${side}`));
+            insets[side] = Number.isFinite(px) ? px : 12;
+        }
+        return insets;
+    }
+
     show() {
+        this.pinInsets = null;
         // Snapshot the mesh's world position once, rather than re-reading it every frame:
         // a running <garden-animation> (e.g. a bounce on position.y) would otherwise drag
         // the panel and its buttons around the screen with it, fighting the click the user
