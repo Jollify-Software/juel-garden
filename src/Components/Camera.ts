@@ -433,16 +433,17 @@ export class GardenCamera extends GardenElement {
         if (this.fall > 0 && this.camera instanceof FreeCamera)
             this.faller = new CameraFall(this.camera, scene, this.fall);
 
-        let hint = this.getAttribute("hint");
-        if (hint != null && hint.toLowerCase() != "false" && (this.type ?? "").toLowerCase() == "free" && this.camera instanceof FreeCamera
-            && controls != "false" && !viewport)
-            this.moveHint = new CameraHint(document.body, hint || CameraHint.words(CameraTouchMove.wanted(), !!this.jumper), this.camera, scene);
-
         let touch = (this.touch ?? "true").toLowerCase();
         if ((this.type ?? "").toLowerCase() == "free" && this.camera instanceof FreeCamera && controls != "false" && !viewport
             && (touch == "always" || (touch == "true" && CameraTouchMove.wanted()))
             && ThumbstickRegistry.controlling("camera").length == 0)
             this.touchMove = new CameraTouchMove(this.camera, scene, sceneEl.canvas, touch == "always");
+
+        // After the touch walk, so the words name its stick only when there is one.
+        let hint = this.getAttribute("hint");
+        if (hint != null && hint.toLowerCase() != "false" && (this.type ?? "").toLowerCase() == "free" && this.camera instanceof FreeCamera
+            && controls != "false" && !viewport)
+            this.moveHint = new CameraHint(document.body, hint || CameraHint.words(CameraTouchMove.wanted(), !!this.jumper, !!this.touchMove), this.camera, scene);
 
         if (target && !point && "setTarget" in this.camera && !("chaseTarget" in this.camera)) {
             // An arc camera orbiting an element: it follows the mesh.

@@ -18,8 +18,10 @@ export class CameraHint {
     /** How far (metres, along the ground) counts as having found out how to walk. */
     static readonly Walked = 1;
 
-    /** The words for a device: keys with a keyboard, the floor on a touch screen. */
-    static words(touch: boolean, jump: boolean): string {
+    /** The words for a device: keys with a keyboard, the floor on a touch screen, and the walk stick when the
+     *  screen's left half is one ({@link "CameraTypes/CameraTouchMove"!CameraTouchMove}): there a drag walks, not looks. */
+    static words(touch: boolean, jump: boolean, stick = false): string {
+        if (touch && stick) return "Tap the floor to walk, or put a thumb on the left half and push. Drag on the right to look round.";
         if (touch) return "Tap the floor to walk. Drag to look round.";
         return `Arrow keys or W A S D to walk. Drag to look round.${jump ? " Space to jump." : ""}`;
     }
