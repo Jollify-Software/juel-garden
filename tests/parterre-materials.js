@@ -49,6 +49,8 @@ function png(r, g, b) {
 const PICTURES = { red: [220, 30, 30], green: [30, 200, 30], blue: [30, 30, 220], cyan: [30, 200, 200], magenta: [210, 30, 210], yellow: [220, 210, 30] };
 
 // In metres at --scale 0.1. "a" and "b" share a wall, so the structure cuts a doorway through it.
+// A wall picture with no -repeat is shown once, whole, on the plain wall (Parterre `fit`, QUESTIONS §73),
+// so the rotunda's walls repeat theirs: the probe then meets the picture wherever it looks.
 const PLAN = `<svg xmlns="http://www.w3.org/2000/svg">
 <rect data-fixture="ground" data-id="g" x="-100" y="-100" width="700" height="500" data-floor-texture="textures/cyan.png" data-floor-repeat="4"/>
 <rect data-fixture="room" data-id="a" x="0" y="0" width="100" height="100" data-roof="flat" fill="#ffffff"
@@ -59,7 +61,7 @@ const PLAN = `<svg xmlns="http://www.w3.org/2000/svg">
 <rect data-fixture="room" data-id="b" x="100" y="0" width="100" height="100"/>
 <circle data-fixture="room" data-id="d" cx="350" cy="50" r="50" data-roof="dome"
         data-roof-texture="textures/yellow.png" data-roof-inside-texture="textures/blue.png"
-        data-walls-texture="textures/green.png" data-floor-colour="#d02020"/>
+        data-walls-texture="textures/green.png" data-walls-repeat="8 1" data-floor-colour="#d02020"/>
 <rect data-fixture="wall" data-id="w" x="0" y="200" width="100" height="4" data-walls-texture="textures/magenta.png" data-walls-repeat="3"/>
 <path data-fixture="wall" data-id="p" d="M 150,200 L 250,200" data-walls-colour="#20c020"/>
 <rect data-fixture="unit" data-id="u" data-label="Shop" x="300" y="180" width="100" height="100" data-front="south"
