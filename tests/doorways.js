@@ -82,6 +82,19 @@ const pair = (dz, a, b) => `
             const under = await down(x, z);
             check(`${name}: the threshold has a floor under it`, under != null && under != "lawn", String(under));
         }
+        // The threshold between two box rooms is level with their floors (top 0.1: a box room's 0.2 slab is centred
+        // on its position). A groove below it left a lip at the far wall's face that a walking camera's ellipsoid
+        // can't climb: even 5 cm stopped it in the doorway (jollify W10.4).
+        const level = await page.evaluate(() => {
+            const scene = document.querySelector("garden-scene").scene;
+            const V = scene.activeCamera.position.constructor;
+            const Ray = scene.activeCamera.getForwardRay().constructor;
+            return [-0.15, -0.05, 0.05, 0.15].map(x => {
+                const hit = scene.pickWithRay(new Ray(new V(x, 3, 0), new V(0, -1, 0), 10), m => m.isPickable && m.name !== "lawn" && m.name !== "opening");
+                return hit?.hit ? +hit.pickedPoint.y.toFixed(3) : null;
+            });
+        });
+        check("box | box: the threshold is level with the floors (no groove to catch a walker)", level.every(y => y != null && Math.abs(y - 0.1) < 0.005), JSON.stringify(level));
         check("no page errors", errors.length == 0, JSON.stringify(errors));
     } finally {
         await browser.close();
