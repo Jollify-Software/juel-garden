@@ -111,6 +111,11 @@ import { GardenScene } from "./Scene";
  * portrait phone, top to bottom on a landscape screen), kept as the screen turns or is resized. A
  * card or a sign that fills a landscape view then still fits across a portrait phone.
  *
+ * `inertia` (any type, 0 to 1): how much speed it keeps each frame, Babylon's `inertia` (unset, 0.9).
+ * Lower is a shorter glide when a key is let go; a held key's pace falls with it (it settles at
+ * `speed` / (1 - inertia) a frame), so a walk-through that wants a short glide at the same pace
+ * sets both: `inertia="0.7"` with three times the `speed`.
+ *
  * `near` and `far` (metres, any type) are the clip planes; Babylon's near plane of 1 m
  * clips a small model seen from close by:
  *
@@ -146,6 +151,13 @@ export class GardenCamera extends GardenElement {
     @property({ type: Number }) far: number;
     /** Which way the field of view is held: `vertical` (default), `horizontal` or `fit` (the narrower side); see the class notes. */
     @property({ attribute: "fov-mode" }) fovMode: string;
+    /**
+     * How much of its speed the camera keeps from one frame to the next (Babylon's `inertia`,
+     * 0 to 1). Unset leaves Babylon's 0.9: a long glide after a key is let go. A walk-through
+     * of a venue may want a shorter one (`inertia="0.7"`); a held key then settles at a third of
+     * the speed it did at 0.9, so scale `speed` with it to keep the pace.
+     */
+    @property({ type: Number }) inertia: number;
 
     camera: Camera;
 
@@ -399,6 +411,8 @@ export class GardenCamera extends GardenElement {
             (<any>this.camera).useBouncingBehavior = this.hasAttribute("bounce") && this.getAttribute("bounce") != "false";
         if ("lookSpeed" in this.camera && this.hasAttribute("look-speed"))
             (<any>this.camera).lookSpeed = Number(this.getAttribute("look-speed"));
+        if (this.inertia != null && !isNaN(this.inertia))
+            this.camera.inertia = this.inertia;
 
         let viewport = this.getAttribute("viewport");
         if (viewport) {
