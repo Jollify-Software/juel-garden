@@ -21,6 +21,8 @@ run(`
     // The harness is a touch screen. Keys for a mouse and keyboard are checked in the app's walk.
     check("the words suit a touch screen", /Tap the floor/.test(words), words);
     // W10.4: the left half is the walk stick, where a drag walks rather than looks: the words say so.
+    // The view stays level (QUESTIONS §79 Q2): the words say how to see the floor close by.
+    check("the words say a drag down shows the floor near you", /drag down to see the floor near you/.test(words), words);
     check("the words say the left half walks (its stick is there)", !!(await page.evaluate(() => document.getElementById("cam").touchMove)) && /left half/.test(words) && /Drag on the right/.test(words), words);
     await setActive("cam");
     await page.waitForTimeout(200);
