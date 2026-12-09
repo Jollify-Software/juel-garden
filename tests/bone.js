@@ -30,8 +30,8 @@ run(`
     });
     let hand = await handAt();
     check("reach: the hand gets to the target on a model scaled 0.5 on its holder", hand.d < 0.03, JSON.stringify(hand));
-    const ik = await page.evaluate(() => { const el = document.getElementById("ik"); return { cls: el.controller.getClassName?.() ?? el.controller.constructor.name, bone: el.bone.name, viewers: el.viewers.length }; });
-    check("reach is a BoneIKController on the named bone; show-axes draws it and its parent", /BoneIKController/.test(ik.cls) && ik.bone == "lower" && ik.viewers == 2, JSON.stringify(ik));
+    const ik = await page.evaluate(() => { const el = document.getElementById("ik"); return { isIK: el.controller instanceof BABYLON.BoneIKController, bone: el.bone.name, viewers: el.viewers.length }; });
+    check("reach is a BoneIKController on the named bone; show-axes draws it and its parent", ik.isIK && ik.bone == "lower" && ik.viewers == 2, JSON.stringify(ik));
 
     // The target moves: the hand follows.
     await page.evaluate(() => document.getElementById("goal").mesh.position.set(-0.4, 0.5, -0.2));
