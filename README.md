@@ -314,7 +314,9 @@ need, and each door is a `<garden-opening>`.
 When only some walls have a drawn door, set `doorways="except-drawn"`: a wall two rooms
 share keeps its automatic doorway unless a `<garden-opening>` (anywhere on the page)
 names both rooms in its `between`; then the drawn door is the only way through. Two
-rooms named together lose the automatic doorway on every wall they share.
+rooms named together lose the automatic doorway on every wall they share. A window is
+not a way through: give its opening the `window` attribute (`<garden-opening window …>`)
+and it doesn't count, so the wall keeps its doorway.
 
 ## Characters, guides and weather
 

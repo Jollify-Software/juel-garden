@@ -55,6 +55,7 @@ const pair = (dz, a, b) => `
     <garden-room id="ed-c" width="10" depth="10" height="4" position="5 0 -30"></garden-room>
   </garden-structure>
   <garden-opening between="#ed-a #ed-b" position="0 0 -37" width="0.6" depth="2" height="3"></garden-opening>
+  <garden-opening window between="#ed-b #ed-c" position="8 1.5 -35" width="1" depth="2" height="1"></garden-opening>
 </garden-scene></body></html>` }));
         await page.goto(ORIGIN + "/doorways-test.html", { waitUntil: "load" });
         await page.waitForFunction(() => document.querySelector("garden-scene").scene?.getFrameId() > 30, null, { timeout: 30000 });
@@ -73,7 +74,7 @@ const pair = (dz, a, b) => `
         check("doorways=\"none\": no doorway in the middle", none != null && none < 5, String(none));
         check("doorways=\"none\": the drawn <garden-opening> is a door", drawn > 9, String(drawn));
         // except-drawn: a door drawn between ed-a and ed-b (the opening outside the structure, as Parterre writes it)
-        // means no doorway in their wall's middle; ed-b | ed-c has no drawn door, so it keeps its own.
+        // means no doorway in their wall's middle; ed-b | ed-c has only a window (no way through), so it keeps its own.
         const edMiddle = await east(-40), edDrawn = await east(-37);
         check("doorways=\"except-drawn\": a drawn door on the shared wall, so no doorway in its middle", edMiddle != null && edMiddle < 5, String(edMiddle));
         check("doorways=\"except-drawn\": the drawn door is a door", edDrawn > 9, String(edDrawn));
@@ -84,7 +85,7 @@ const pair = (dz, a, b) => `
             const hit = scene.pickWithRay(new Ray(new V(5, 1.2, -40), new V(0, 0, 1), 100), m => m.isVisible && m.isPickable);
             return hit?.hit ? +hit.distance.toFixed(2) : null;
         });
-        check("doorways=\"except-drawn\": a join with no drawn door keeps its doorway", edNorth > 9, String(edNorth));
+        check("doorways=\"except-drawn\": a join with no drawn door (only a window) keeps its doorway", edNorth > 9, String(edNorth));
         // Straight down through each doorway's threshold: a floor, never the ground under it
         // (the cut used to start at the slabs' bottoms and go right through the box's floor).
         const down = (x, z) => page.evaluate(([x, z]) => {

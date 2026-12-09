@@ -14,7 +14,7 @@ import { GardenRoom } from "./Room";
  * `<garden-structure>`'s automatic bounding-box detection can't handle --
  * see {@link "Components/Prefab/Structure"!GardenStructure}).
  *
- * Attributes: `between` (selector of the mesh(es) to cut into, see
+ * Attributes: `window` (a window, not a door: see {@link window}), `between` (selector of the mesh(es) to cut into, see
  * {@link "Utils/resolveElements"!resolveElements}), `type` (`"square"`, the only type today; any
  * other value warns and cuts nothing),
  * `width`, `height` (default room wall height minus 1), `depth` (default
@@ -49,6 +49,12 @@ export class GardenDoorway extends GardenMesh {
      * the fixed offset now in {@link updated}, and nothing has read it since.
      */
     @property({ type: Boolean }) step: boolean;
+    /**
+     * A window (a hole with a sill), not a way through: a `<garden-structure doorways="except-drawn">`
+     * doesn't count it as the drawn door between the rooms it names, so their shared wall keeps its
+     * automatic doorway. The cut itself is the same.
+     */
+    @property({ type: Boolean }) window: boolean;
     @property({ type: Number }) width: number;
     @property({ type: Number }) height: number;
     @property({ type: Number }) depth: number;
@@ -58,6 +64,7 @@ export class GardenDoorway extends GardenMesh {
     constructor() {
         super();
         this.step = false;
+        this.window = false;
         this.type = "square";
         this.width = 3;
         this.height = GardenRoom.WallHeight - 1;
