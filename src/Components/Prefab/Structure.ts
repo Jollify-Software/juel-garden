@@ -143,13 +143,13 @@ export class GardenStructure extends GardenElement {
 
     /**
      * Every pair of these children that one `<garden-opening>` (anywhere in the document) names together in its
-     * `between`: a drawn door on their shared wall.
+     * `between`: a drawn door on their shared wall. A `<garden-opening window>` is no way through, so it doesn't count.
      */
     private pairsWithDrawnOpenings(children: GardenMesh[]): Set<string> {
         this.order = new Map(children.map((el, i) => [el, i]));
         let pairs = new Set<string>();
         let root = this.getRootNode() as ParentNode;
-        for (let opening of Array.from(root.querySelectorAll?.("garden-opening[between]") ?? [])) {
+        for (let opening of Array.from(root.querySelectorAll?.("garden-opening[between]:not([window])") ?? [])) {
             let named = resolveElements<Element>(opening.getAttribute("between") ?? "", root)
                 .filter((el): el is GardenMesh => children.includes(el as GardenMesh));
             for (let i = 0; i < named.length; i++)
