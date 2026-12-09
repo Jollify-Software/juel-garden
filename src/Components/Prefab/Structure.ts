@@ -7,6 +7,7 @@ import { GardenElement } from "../../GardenElement";
 import { GardenMesh } from "../../GardenMesh";
 import { GardenRoom } from "./Room";
 import { GardenWall } from "./Wall";
+import { resolveElements } from "../../Utils/resolveElements";
 
 type Axis = "x" | "y" | "z";
 const AXES: Axis[] = ["x", "y", "z"];
@@ -52,8 +53,11 @@ interface AxisOverlap {
  * bounding boxes must be to count as touching), and `doorways`: `auto` (the
  * default) cuts a doorway at every wall join as above; `none` cuts none, for a
  * plan whose doors are all drawn as `<garden-opening>`s (a museum map: several
- * doors in one wall, a wide arch, a wall with no door at all). Stairs still
- * punch their floor openings either way.
+ * doors in one wall, a wide arch, a wall with no door at all); `except-drawn`
+ * cuts one at every wall join except between two children that a
+ * `<garden-opening>` already names together in its `between` (a door drawn on
+ * their shared wall: one hole, the drawn one). Stairs still punch their floor
+ * openings either way.
  *
  * @example
  * ```html
@@ -77,8 +81,13 @@ export class GardenStructure extends GardenElement {
     @property({ type: Number, attribute: "opening-height" }) openingHeight: number;
     @property({ type: Number, attribute: "opening-depth" }) openingDepth: number;
     @property({ type: Number }) tolerance: number;
-    /** `auto` (default): a doorway at every wall join; `none`: only floor openings for stairs, the doors are drawn. */
-    @property() doorways: "auto" | "none";
+    /**
+     * `auto` (default): a doorway at every wall join; `none`: only floor openings for stairs, the doors are drawn;
+     * `except-drawn`: a doorway at every wall join but those between two children a `<garden-opening>` names together.
+     */
+    @property() doorways: "auto" | "none" | "except-drawn";
+    /** For `except-drawn`: each pair of children a `<garden-opening>`'s `between` names together. */
+    private drawnPairs = new Set<string>();
 
     constructor() {
         super();
@@ -113,6 +122,8 @@ export class GardenStructure extends GardenElement {
 
             await Promise.all(children.map(el => el.whenReady));
 
+            this.drawnPairs = this.doorways === "except-drawn" ? this.pairsWithDrawnOpenings(children) : new Set();
+
             for (let i = 0; i < children.length; i++) {
                 for (let j = i + 1; j < children.length; j++) {
                     this.connect(children[i], children[j]);
@@ -121,6 +132,31 @@ export class GardenStructure extends GardenElement {
         } finally {
             this.endBuild();
         }
+    }
+
+    /** The same key for a pair whichever way round, by the children's places in the structure. */
+    private pairKey(a: GardenMesh, b: GardenMesh): string {
+        let [i, j] = [this.order.get(a) ?? -1, this.order.get(b) ?? -1].sort((x, y) => x - y);
+        return `${i}:${j}`;
+    }
+    private order = new Map<GardenMesh, number>();
+
+    /**
+     * Every pair of these children that one `<garden-opening>` (anywhere in the document) names together in its
+     * `between`: a drawn door on their shared wall.
+     */
+    private pairsWithDrawnOpenings(children: GardenMesh[]): Set<string> {
+        this.order = new Map(children.map((el, i) => [el, i]));
+        let pairs = new Set<string>();
+        let root = this.getRootNode() as ParentNode;
+        for (let opening of Array.from(root.querySelectorAll?.("garden-opening[between]") ?? [])) {
+            let named = resolveElements<Element>(opening.getAttribute("between") ?? "", root)
+                .filter((el): el is GardenMesh => children.includes(el as GardenMesh));
+            for (let i = 0; i < named.length; i++)
+                for (let j = i + 1; j < named.length; j++)
+                    pairs.add(this.pairKey(named[i], named[j]));
+        }
+        return pairs;
     }
 
     private connect(a: GardenMesh, b: GardenMesh) {
@@ -135,6 +171,10 @@ export class GardenStructure extends GardenElement {
 
         // Drawn doors only: no wall joins at all (stairs above still cut their floors).
         if (this.doorways === "none")
+            return;
+
+        // A door is drawn between these two: their shared wall keeps only that one.
+        if (this.drawnPairs.has(this.pairKey(a, b)))
             return;
 
         if (this.tryWallCrossing(a, b))

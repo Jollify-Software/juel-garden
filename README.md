@@ -311,6 +311,11 @@ need, and each door is a `<garden-opening>`.
 </garden-structure>
 ```
 
+When only some walls have a drawn door, set `doorways="except-drawn"`: a wall two rooms
+share keeps its automatic doorway unless a `<garden-opening>` (anywhere on the page)
+names both rooms in its `between`; then the drawn door is the only way through. Two
+rooms named together lose the automatic doorway on every wall they share.
+
 ## Characters, guides and weather
 
 Building blocks for a third-person "follow the guide" game, and for museums
