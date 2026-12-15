@@ -17,11 +17,14 @@ import { contourArea, nestContours, readWordArtLetters, readWordArtLook, type Wo
  * Attributes:
  * - `src`: the picture's URL (same origin, or one that allows CORS).
  * - `height`: the words' height in metres (default 1); the width follows the picture.
+ * - `width`: the words' width in metres instead (the height follows), as a sign along a line is sized. With both, the
+ *   words are as big as fits in both.
  * - `depth`: how deep the letters are, in metres (default a fifth of the height).
  * - plus the common {@link GardenMesh} set: `position`, `rotation`, `scale`, `physics`… A `colour` (or a
  *   `<garden-material>`) dresses every face in it instead of the picture's colours.
  *
- * The words stand upright on the element's origin (its bottom middle), their face towards -z, as a sign faces a
+ * The words stand upright on the element's origin (their bottom middle, half their depth in front of it and half
+ * behind), their face towards -z, as a sign faces a
  * camera placed in front of it. The face is the recipe's fill (a gradient fill as colours along its angle), front and
  * back; the sides are the 3D edge's colour if it has one, else the fill darkened. An outline, a glow and a shadow are a
  * flat picture's: the scene's own lights and shadows stand for them.
@@ -38,6 +41,7 @@ import { contourArea, nestContours, readWordArtLetters, readWordArtLook, type Wo
 export class GardenWordArt extends GardenMesh {
     @property() src: string;
     @property({ type: Number }) height = 1;
+    @property({ type: Number }) width: number;
     @property({ type: Number }) depth: number;
 
     /** The recipe read from the picture (null for an SVG with none). */
@@ -46,7 +50,7 @@ export class GardenWordArt extends GardenMesh {
     private material?: StandardMaterial;
 
     async updated(changed?: Map<string, unknown>) {
-        if (changed && !["src", "height", "depth"].some(k => changed.has(k)) && this.mesh) {
+        if (changed && !["src", "height", "width", "depth"].some(k => changed.has(k)) && this.mesh) {
             super.updated();
             return;
         }
@@ -61,8 +65,7 @@ export class GardenWordArt extends GardenMesh {
             this.look = readWordArtLook(svg);
             const letters = readWordArtLetters(svg);
             if (!letters.length) throw new Error("no outlines in it");
-            const height = this.height > 0 ? this.height : 1;
-            const built = this.build(letters, height, this.depth > 0 ? this.depth : height / 5);
+            const built = this.build(letters);
             this.setMesh(built.mesh);
             super.updated();
             this.dispatchEvent(new CustomEvent("garden-word-art-ready", { detail: { letters: letters.length, pieces: built.pieces, holes: built.holes } }));
@@ -75,11 +78,16 @@ export class GardenWordArt extends GardenMesh {
     }
 
     /** One mesh of every letter's pieces, sized and coloured. */
-    private build(letters: WordArtContour[][], height: number, depth: number): { mesh: Mesh, pieces: number, holes: number } {
+    private build(letters: WordArtContour[][]): { mesh: Mesh, pieces: number, holes: number } {
         const points = letters.flat(2);
         const minX = Math.min(...points.map(p => p.x)), maxX = Math.max(...points.map(p => p.x));
         const minY = Math.min(...points.map(p => p.y)), maxY = Math.max(...points.map(p => p.y));
-        const s = height / ((maxY - minY) || 1), midX = (minX + maxX) / 2;
+        const bw = (maxX - minX) || 1, bh = (maxY - minY) || 1, midX = (minX + maxX) / 2;
+        // Metres a picture unit: by the height, the width, or as big as fits in both.
+        const byHeight = this.hasAttribute("height") || !(this.width > 0) ? (this.height > 0 ? this.height : 1) / bh : Infinity;
+        const byWidth = this.width > 0 ? this.width / bw : Infinity;
+        const s = Math.min(byHeight, byWidth);
+        const depth = this.depth > 0 ? this.depth : bh * s / 5;
         // ExtrudePolygon lays a shape on x and z, its top at y = 0 and the rest down to y = -depth: the picture's x is x,
         // its up (y down) is z.
         const shape = (c: WordArtContour) => {
@@ -101,23 +109,23 @@ export class GardenWordArt extends GardenMesh {
             }
         const mesh = parts.length > 1 ? Mesh.MergeMeshes(parts, true, true) : parts[0];
         mesh.name = this.id || "word-art";
-        this.stand(mesh);
+        this.stand(mesh, depth);
         if (!this.hasAttribute("colour")) this.paint(mesh, (minX + maxX) / 2, (minY + maxY) / 2, maxX - minX, maxY - minY, s, midX, maxY);
         return { mesh, pieces: parts.length, holes };
     }
 
     /**
      * Stands the words up: x stays x, the shape's z (up) becomes y, and the top face (+y) faces -z, the depth going
-     * back (+z). A proper turn ((x, y, z) to (x, z, -y)), so the triangles keep their winding.
+     * back (+z), centred on the origin. A proper turn ((x, y, z) to (x, z, -y)), so the triangles keep their winding.
      */
-    private stand(mesh: Mesh) {
+    private stand(mesh: Mesh, depth: number) {
         for (const kind of [VertexBuffer.PositionKind, VertexBuffer.NormalKind]) {
             const data = mesh.getVerticesData(kind);
             if (!data) continue;
             for (let i = 0; i < data.length; i += 3) {
                 const y = data[i + 1], z = data[i + 2];
                 data[i + 1] = z;
-                data[i + 2] = -y;
+                data[i + 2] = kind === VertexBuffer.PositionKind ? -y - depth / 2 : -y;
             }
             mesh.setVerticesData(kind, data, true);
         }

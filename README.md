@@ -728,9 +728,10 @@ white and its card its own colour (lit, as without the attribute, they read grey
 `<garden-word-art>` makes a Word art solid: the letters of a Word art picture (an SVG drawn by Juel's
 `juel.wordArt`, as the Jollify app saves it in `assets/word-art/`) extruded into one mesh, for a venue's
 sign or a game's title. It reads the outlines the picture already has, so it needs no font. `src` is the
-picture, `height` the words' height in metres (default 1; the width follows), `depth` how deep the
-letters are (default a fifth of the height). The words stand on the element's origin (their bottom
-middle), facing -z; `position`, `rotation`, `physics` and the rest work as on any mesh.
+picture, `height` the words' height in metres (default 1; the width follows), or `width` their width
+(the height follows; with both, as big as fits in both), and `depth` how deep the letters are (default
+a fifth of the height). The words stand on the element's origin (their bottom middle, their depth
+centred on it), facing -z; `position`, `rotation`, `physics` and the rest work as on any mesh.
 
 Its face, front and back, is the picture's fill (a gradient fill as colours across it, at its angle), and
 its sides the 3D edge's colour if the picture has one, else the fill darkened. An outline, a glow or a

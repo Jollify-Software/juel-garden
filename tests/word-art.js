@@ -22,6 +22,8 @@ run(`<garden-scene>
     <garden-word-art id="edge" src="/tests/fixtures/word-art/summer-fair-edge.svg" height="1" position="2 -1.5 0"></garden-word-art>
     <garden-word-art id="plain" src="/tests/fixtures/word-art/summer-fair-arch.svg" height="1" colour="#00ff00" position="2 3 0"></garden-word-art>
     <garden-word-art id="hope" src="/tests/fixtures/word-art/hope-cafe.svg" height="1" position="0 -3 0"></garden-word-art>
+    <garden-word-art id="wide" src="/tests/fixtures/word-art/hope-cafe.svg" width="6" depth="0.1" position="0 -5 0"></garden-word-art>
+    <garden-word-art id="boxed" src="/tests/fixtures/word-art/ring.svg" width="3" height="1" position="-3 -5 0"></garden-word-art>
     <garden-word-art id="missing" src="/tests/fixtures/word-art/none.svg"></garden-word-art>
 </garden-scene>`, async ({ page, check, frames }) => {
     if (control) {
@@ -35,7 +37,7 @@ run(`<garden-scene>
     await page.evaluate(() => Promise.all([...document.querySelectorAll("garden-word-art")].map(e => e.whenReady)));
     await frames(10);
     const details = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll("garden-word-art")].map(e => [e.id, !!e.mesh])));
-    check("every picture that exists is built, the missing one isn't", JSON.stringify(details) == JSON.stringify({ ring: true, arch: true, gradient: true, edge: true, plain: true, hope: true, missing: false }), JSON.stringify(details));
+    check("every picture that exists is built, the missing one isn't", JSON.stringify(details) == JSON.stringify({ ring: true, arch: true, gradient: true, edge: true, plain: true, hope: true, wide: true, boxed: true, missing: false }), JSON.stringify(details));
 
     // (a) The ring.
     const ring = await page.evaluate(() => {
@@ -65,7 +67,7 @@ run(`<garden-scene>
         const e = 1e-3, z0 = b.minimum.z, z1 = b.maximum.z;
         return {
             size: [b.maximum.x - b.minimum.x, b.maximum.y - b.minimum.y, b.maximum.z - b.minimum.z].map(x => +x.toFixed(3)),
-            bottom: +b.minimum.y.toFixed(3), middleX: +((b.minimum.x + b.maximum.x) / 2).toFixed(3),
+            bottom: +b.minimum.y.toFixed(3), middleX: +((b.minimum.x + b.maximum.x) / 2).toFixed(3), middleZ: +((b.minimum.z + b.maximum.z) / 2).toFixed(3),
             open, edges: edges.size,
             front: face((x, y, z, nz) => Math.abs(z - z0) < e && Math.abs(nz) > 0.5),
             back: face((x, y, z, nz) => Math.abs(z - z1) < e && Math.abs(nz) > 0.5),
@@ -75,7 +77,13 @@ run(`<garden-scene>
         };
     });
     check("the ring is the size its attributes say, 2 m high, as wide, 0.5 m deep", JSON.stringify(ring.size) == "[2,2,0.5]", JSON.stringify(ring.size));
-    check("…standing on its origin, its middle on it", ring.bottom == 0 && ring.middleX == 0, `${ring.bottom}, ${ring.middleX}`);
+    check("…standing on its origin, its middle on it (across and through)", ring.bottom == 0 && ring.middleX == 0 && ring.middleZ == 0, `${ring.bottom}, ${ring.middleX}, ${ring.middleZ}`);
+    const sizes = await page.evaluate(() => Object.fromEntries(["wide", "boxed"].map(id => {
+        const b = document.getElementById(id).mesh.getBoundingInfo().boundingBox;
+        return [id, [b.maximum.x - b.minimum.x, b.maximum.y - b.minimum.y, b.maximum.z - b.minimum.z].map(x => +x.toFixed(3))];
+    })));
+    check("width= sizes it by its width, the height following", sizes.wide[0] == 6 && sizes.wide[1] > 0.3 && sizes.wide[1] < 3 && sizes.wide[2] == 0.1, JSON.stringify(sizes.wide));
+    check("width= and height= together: as big as fits in both (the square O 1 m)", JSON.stringify(sizes.boxed) == "[1,1,0.2]", JSON.stringify(sizes.boxed));
     check("…closed: every edge shared by two triangles, once each way round", ring.open == 0 && ring.edges > 0, `${ring.open} of ${ring.edges}`);
     check("…its front faces -z and its back +z", ring.front?.[2] < -0.9 && ring.back?.[2] > 0.9, JSON.stringify([ring.front, ring.back]));
     check("…its outer side faces out", ring.outerRight?.[0] > 0.25, JSON.stringify(ring.outerRight));
