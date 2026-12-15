@@ -60,6 +60,8 @@ export * from "./src/Components/Cylinder";
 export * from "./src/Components/Lathe";
 export * from "./src/Components/Ground";
 export * from "./src/Components/Polygon";
+export * from "./src/Components/WordArt";
+export * from "./src/Utils/wordArtShapes";
 export * from "./src/Components/Clone";
 export * from "./src/Components/MeshModel";
 export * from "./src/Components/Part";

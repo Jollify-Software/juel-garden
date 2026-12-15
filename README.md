@@ -723,6 +723,28 @@ white and its card its own colour (lit, as without the attribute, they read grey
     background="#264653" foreground="white" lighting="false">Gift shop</garden-canvas></garden-plane>
 ```
 
+## Solid words (`<garden-word-art>`)
+
+`<garden-word-art>` makes a Word art solid: the letters of a Word art picture (an SVG drawn by Juel's
+`juel.wordArt`, as the Jollify app saves it in `assets/word-art/`) extruded into one mesh, for a venue's
+sign or a game's title. It reads the outlines the picture already has, so it needs no font. `src` is the
+picture, `height` the words' height in metres (default 1; the width follows), or `width` their width
+(the height follows; with both, as big as fits in both), and `depth` how deep the letters are (default
+a fifth of the height). The words stand on the element's origin (their bottom middle, their depth
+centred on it), facing -z; `position`, `rotation`, `physics` and the rest work as on any mesh.
+
+Its face, front and back, is the picture's fill (a gradient fill as colours across it, at its angle), and
+its sides the 3D edge's colour if the picture has one, else the fill darkened. An outline, a glow or a
+shadow is a flat picture's and is left to the scene's own lights and shadows. `colour` (or a
+`<garden-material>`) dresses it all instead. A letter's holes are holes (the light comes through an O),
+in a picture from before letters were kept apart (one path) too. It fires `garden-word-art-ready`
+(`{ letters, pieces, holes }`), or `garden-model-error` when the picture can't be read
+(`npm run test:word-art`).
+
+```html
+<garden-word-art src="assets/word-art/Summer Fair.svg" height="1" depth="0.2" position="0 2 5"></garden-word-art>
+```
+
 ## HTML on a surface (`texture="html"`)
 
 A mesh with `texture="html"` wears its first child element, rasterised with html2canvas and
