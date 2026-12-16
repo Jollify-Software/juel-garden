@@ -7,6 +7,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import earcut from "earcut";
 import { customElement, property } from "lit/decorators.js";
 import { GardenMesh } from "../GardenMesh";
+import { cssColour as colourOf } from "../Utils/cssColour";
 import { contourArea, nestContours, readWordArtLetters, readWordArtLook, type WordArtContour, type WordArtLook } from "../Utils/wordArtShapes";
 
 /**
@@ -167,16 +168,3 @@ export class GardenWordArt extends GardenMesh {
     }
 }
 
-/** A CSS colour as a Babylon colour (a named colour, rgb() and #rgb too), or `otherwise`. */
-function colourOf(text: string | undefined, otherwise: Color3): Color3 {
-    if (!text) return otherwise;
-    const context = document.createElement("canvas").getContext("2d");
-    if (!context) return /^#[0-9a-f]{6}$/i.test(text) ? Color3.FromHexString(text) : otherwise;
-    context.fillStyle = "#010203";
-    context.fillStyle = text;
-    const value = String(context.fillStyle);
-    if (value === "#010203" && text.toLowerCase() !== "#010203") return otherwise;
-    if (/^#[0-9a-f]{6}$/i.test(value)) return Color3.FromHexString(value);
-    const rgb = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(value);
-    return rgb ? new Color3(Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255) : otherwise;
-}
