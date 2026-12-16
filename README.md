@@ -745,6 +745,23 @@ in a picture from before letters were kept apart (one path) too. It fires `garde
 <garden-word-art src="assets/word-art/Summer Fair.svg" height="1" depth="0.2" position="0 2 5"></garden-word-art>
 ```
 
+## A framed picture (`<garden-picture>`)
+
+`<garden-picture>` hangs a picture in a frame, for a gallery's painting, a museum's photograph or a poster in a hall
+(Jollify's "Picture on a wall", Parterre's `picture` fixture). `src` is the picture, `width` its width inside the frame
+in metres (default 1), and `height` its height (left out, the picture's own shape sets it). `frame` is the frame's colour
+(default a dark wood, `#3b2a1a`; `none` for a poster with no frame), `frame-width` how wide it is round the picture
+(default 0.05) and `depth` how far it stands out from the wall (default 0.04). `label` puts words on a small card under
+the picture's right-hand corner, as a museum labels a painting. Its back is on the element's origin and its face towards
+-z (as `<garden-word-art>` faces), so `position` is a point on the wall and `rotation` turns it to face the room. The
+picture glows a little of its own, so it reads on a dim wall. It fires `garden-picture-ready` (`{ width, height }`), or
+`garden-model-error` when the picture can't be read: the frame is built round a plain grey picture then
+(`npm run test:picture`).
+
+```html
+<garden-picture src="pictures/harbour.jpg" width="1.2" label="The Harbour, 1898" position="0 1.6 4.9"></garden-picture>
+```
+
 ## HTML on a surface (`texture="html"`)
 
 A mesh with `texture="html"` wears its first child element, rasterised with html2canvas and

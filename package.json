@@ -47,6 +47,7 @@
     "test:polygon": "node tests/polygon.js",
     "test:polygon-winding": "node tests/polygon-winding.js",
     "test:word-art": "node tests/word-art.js",
+    "test:picture": "node tests/picture.js",
     "test:parterre-polygon": "node tests/parterre-polygon.js",
     "test:parterre-materials": "node tests/parterre-materials.js",
     "test:parterre-effects": "node tests/parterre-effects.js",
