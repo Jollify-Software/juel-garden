@@ -506,6 +506,7 @@ needs, all declared (together in [examples/Physics/joints.html](examples/Physics
 | `collide-events="false"` | No `garden-collide` events for that body, so Havok needn't report its contacts: cheaper with many bodies |
 | `<garden-ragdoll>` | In a rigged `<garden-mesh-model>`, with a `<garden-ragdoll-bone>` per bone group (`bones`, `size`/`width`/`height`/`depth`, `box-offset`, `rotation-axis`, `min`/`max`, `joint`): boxes ride the animation until `limp` (or `limp()`), then it falls; `impulse(v, bone)`; `garden-ragdoll` event. The skeleton's top bone must have a box (`test:ragdoll`) |
 | `<garden-physics debug>` | Wireframes of every body (`debug="moving"`: not the static ones) |
+| `rest-speed`, `rest-time`, `garden-rest` | `garden-rest` fires (and `atRest` turns true) once every dynamic body has stayed under `rest-speed` (default `0.05`) for `rest-time` seconds of physics time (default `0.2`): "the shot is over" for a turn-based game. A body bouncing straight off a wall stops dead for one step before the bounce sends it back, so a single slow step isn't a rest; a game that holds the physics steps back (a pause) doesn't count the hold. `rest-time="0"` rests on the first slow step (`test:physics-rest`) |
 
 **Extra cameras** (`test:viewport`): a second `<garden-camera viewport="x y w h">` (fractions,
 from the bottom-left) is drawn over the main one -- a picture-in-picture view, a rear-view mirror,
