@@ -54,6 +54,11 @@ export interface RaycastHit {
  *   delta; set (e.g. `"0.0166"`) for a fixed, repeatable step.
  * - `rest-speed` -- the speed (units/s, and rad/s for spin) under which a
  *   dynamic body counts as stopped, default `0.05`. See `garden-rest` below.
+ * - `rest-time` -- how long (seconds of physics time) every body must stay
+ *   under `rest-speed` before it counts as at rest, default `0.2`. A body
+ *   bouncing straight off a wall stops dead for one step before the bounce
+ *   sends it back, which without this ended a turn-based game's shot while the
+ *   ball was still moving. `0` rests on the first slow step (as before).
  * - `wasm` -- URL of `HavokPhysics.wasm`, default: next to `juel-garden.js`.
  * - `debug` -- draws every body's collision shape as a wireframe (Babylon's
  *   `PhysicsViewer`), bodies made later included, for working on a scene;
@@ -61,7 +66,7 @@ export interface RaycastHit {
  *
  * Events (all bubble, so one listener on the scene catches every body):
  * - `garden-rest` on this element -- every dynamic body has come to a stop
- *   after something moved. Turn-based games use it as "the shot is over";
+ *   (and stayed stopped for `rest-time`) after something moved. Turn-based games use it as "the shot is over";
  *   {@link atRest} is the same state as a property.
  * - `garden-collide` on a dynamic body's element when it starts touching
  *   another body. `detail`: `{ other, point, normal, impulse }`.
@@ -89,6 +94,7 @@ export class GardenPhysics extends GardenElement {
     @property({ converter: Vector3Convert.fromString }) gravity: Vector3;
     @property({ type: Number }) timestep: number;
     @property({ type: Number, attribute: "rest-speed" }) restSpeed = 0.05;
+    @property({ type: Number, attribute: "rest-time" }) restTime = 0.2;
     @property() wasm: string;
 
     plugin: HavokPlugin;
@@ -108,6 +114,8 @@ export class GardenPhysics extends GardenElement {
     private _resolveReady: (plugin: HavokPlugin) => void;
 
     private _dynamicBodies = new Set<PhysicsBody>();
+    /** How long (s of physics time) every body has been under `rest-speed`, while not yet at rest. */
+    private _stillFor = 0;
     private _started = false;
     /** The Babylon scene the physics was started in. */
     private _builtScene: Scene;
@@ -134,6 +142,7 @@ export class GardenPhysics extends GardenElement {
             this.plugin = null;
             this._dynamicBodies.clear();
             this.atRest = true;
+            this._stillFor = 0;
             this.newReady();
         }
     }
@@ -277,9 +286,26 @@ export class GardenPhysics extends GardenElement {
         }
         if (moving) {
             this.atRest = false;
+            this._stillFor = 0;
         } else if (!this.atRest) {
+            // Still for long enough? Counted in physics steps, so a game that holds the steps back
+            // (a pause) doesn't count the time it held them.
+            this._stillFor += this.stepSeconds();
+            if (this._stillFor + 1e-6 < (this.restTime ?? 0)) return;
+            this._stillFor = 0;
             this.atRest = true;
             this.dispatchEvent(new CustomEvent("garden-rest", { bubbles: true }));
         }
+    }
+
+    /** The length of the physics step just taken, in seconds (as Babylon worked it out for the step). */
+    private stepSeconds(): number {
+        if (this.timestep != null) return this.timestep;
+        let scene = this.getScene();
+        let sub = scene?.getPhysicsEngine()?.getSubTimeStep?.() ?? 0;
+        if (sub > 0) return sub / 1000;
+        // Unset, each frame's delta is stepped (the engine takes at most 0.1 s a step).
+        let ms = scene?.getEngine().getDeltaTime() ?? 1000 / 60;
+        return Math.min(0.1, Math.max(0.001, ms / 1000));
     }
 }
