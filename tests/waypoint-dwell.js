@@ -1,4 +1,4 @@
-// Browser test of look-and-hold on <garden-waypoint> (Jollify VR presentations, ClassVR
+// Browser test of look-and-hold on <garden-waypoint> (Jollify VR presentations, and
 // headsets without controllers): looking at any stop in view fills the reticle and, after
 // `dwell` ms, flies there; looking at the sky does nothing (the control); the next stop in
 // order has a ring round it; next()/previous() fly along the order and fire
@@ -75,7 +75,7 @@ run(`
     await page.evaluate(() => document.querySelector("garden-waypoint").next());
     check("next() goes on (c)", (await state()).index === 2);
     check("waypoint-changed fired for each move", JSON.stringify(events) === JSON.stringify([2, 1, 2]), JSON.stringify(events));
-    // Contrast (ClassVR: white platforms): the white ring and disc each have a dark edge behind
+    // Contrast (white platforms): the white ring and disc each have a dark edge behind
     // them, on the camera, so the reticle reads on a white surface as well as on the sky.
     const edges = await page.evaluate(() => {
         const s = document.querySelector("garden-scene").scene;
