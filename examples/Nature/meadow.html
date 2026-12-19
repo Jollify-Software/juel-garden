@@ -1,0 +1,26 @@
+<html>
+    <head>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <script src="../../dist/juel-garden.js"></script>
+    </head>
+    <body>
+        <garden-scene>
+            <!--
+              A MEADOW
+
+              - <garden-meadow>: long grass and wild flowers in drifts, drawn in code (no files),
+                planted as thin instances: about 15,000 tufts here, a draw call per kind.
+              - clear: a rectangle where nothing grows, round the little stone floor in the middle.
+              - The second meadow is poppies and buttercups only.
+            -->
+            <garden-camera type="free" position="0 1.6 -14" target="0 1 0" hint></garden-camera>
+            <garden-light position="0.3 1 -0.4"></garden-light>
+            <garden-sky colour="#a9c8e8"></garden-sky>
+            <garden-ground id="field" width="80" height="80" colour="#5f8f4e" collisions></garden-ground>
+            <garden-box position="0 0.1 0" width="6" height="0.2" depth="6" colour="#b8b0a0"></garden-box>
+            <garden-meadow ground="#field" width="60" depth="60" density="4" flowers="0.18" clear="-3.2 -3.2 3.2 3.2"></garden-meadow>
+            <garden-meadow position="-20 0 25" width="16" depth="10" flowers="0.6" flower-colours="#c8281e #f2c81e" seed="4"></garden-meadow>
+        </garden-scene>
+    </body>
+</html>

@@ -5,7 +5,7 @@
 const { run } = require("./harness");
 
 const TAGS = ["garden-box", "garden-sphere", "garden-plane", "garden-line", "garden-mesh-model", "garden-rocks",
-    "garden-trees", "garden-stone-wall", "garden-water", "garden-light", "garden-marker", "garden-sprite", "garden-text",
+    "garden-trees", "garden-meadow", "garden-stone-wall", "garden-water", "garden-light", "garden-marker", "garden-sprite", "garden-text",
     "garden-waypoint"];
 
 run(`<garden-scene><garden-camera type="arc"></garden-camera><garden-ground width="20" depth="20"></garden-ground></garden-scene>`,
