@@ -47,6 +47,13 @@ const ViewEventGap = 1000 / 15;
  *   default); `wheel="zoom"` zooms with the wheel alone. `auto-rotate="20"` turns the model
  *   at 20 degrees a second until someone touches it, and not while the page prefers
  *   reduced motion (`prefers-reduced-motion: reduce`).
+ * - **Limits:** `turn-limit` and `tilt-limit` (degrees each way from the start view) keep a
+ *   person to part of the way round: a relief with no back, a statue shown from its best side.
+ *   `zoom-in="2"` lets them come close enough to see it at most twice the size it starts;
+ *   `zoom-out="1"` no further away than it starts. `pan="false"` stops a right-button or
+ *   two-finger drag sliding the model about, so it stays in the middle. They hold for a drag, a
+ *   pinch, the wheel, the keys and {@link setView} alike. `auto-rotate` stays still while
+ *   there's a `turn-limit`.
  * - **Keyboard:** the viewer takes focus (Tab), with a focus ring; arrow keys turn the model
  *   and `+`/`-` zoom. Screen readers hear `label` (default: the model's file name).
  * - **The view, for another screen:** when a person turns or zooms the model (a drag, the wheel,
@@ -117,6 +124,16 @@ export class GardenModelViewer extends LitElement {
     @property({ type: Number }) beta: number;
     /** The camera's start distance from the model's centre, in metres (default: fits the model). */
     @property({ type: Number }) radius: number;
+    /** The furthest a person can turn the model, in degrees each way from the start view (default: all the way round). */
+    @property({ type: Number, attribute: "turn-limit" }) turnLimit: number;
+    /** The furthest a person can tilt the model, in degrees up or down from the start view (default: from the top to underneath). */
+    @property({ type: Number, attribute: "tilt-limit" }) tiltLimit: number;
+    /** The closest a person can zoom, as the model's size against its size at the start: 2 is twice as big (default: up to the model). */
+    @property({ type: Number, attribute: "zoom-in" }) zoomIn: number;
+    /** The furthest a person can zoom out, as the distance against the start's: 1 is no further (default: 4 times). */
+    @property({ type: Number, attribute: "zoom-out" }) zoomOut: number;
+    /** `false`: a right-button or two-finger drag doesn't slide the model about (by default it does). */
+    @property() pan: string;
     /** Build no scene, and hold no WebGL context, until this is taken away (see above). */
     @property({ type: Boolean }) deferred: boolean;
 
@@ -138,6 +155,9 @@ export class GardenModelViewer extends LitElement {
     private pendingView: Nullable<ModelView> = null;
     private viewObserver: Nullable<Observer<unknown>> = null;
     private easeObserver: Nullable<Observer<Scene>> = null;
+    /** The camera's own start tilt and panning, for when `beta` and `pan` don't say. */
+    private defaultBeta = Math.PI / 2.5;
+    private defaultPanning = 1000;
     private lastViewEvent = 0;
     private viewEventTimer = 0;
     private rotateObserver: Nullable<Observer<Scene>>;
@@ -271,11 +291,30 @@ export class GardenModelViewer extends LitElement {
         if (!camera) return;
         // Within the camera's limits, as it would clamp them itself on the next frame (and that
         // clamp would look like a person's move).
-        camera.alpha = view.alpha;
+        camera.alpha = Math.min(Math.max(view.alpha, camera.lowerAlphaLimit ?? -Infinity), camera.upperAlphaLimit ?? Infinity);
         camera.beta = Math.min(Math.max(view.beta, camera.lowerBetaLimit ?? -Infinity), camera.upperBetaLimit ?? Infinity);
         camera.radius = Math.min(Math.max(view.radius, camera.lowerRadiusLimit ?? 0), camera.upperRadiusLimit ?? Infinity);
         if (view.target) camera.target.copyFromFloats(view.target.x, view.target.y, view.target.z);
         this.placed = this.getView();
+    }
+
+    /**
+     * Keeps the camera to `turn-limit`, `tilt-limit` and `pan`, measured from the start view
+     * (`zoom-in` and `zoom-out` are set by {@link frame}, with the distance they're measured from).
+     */
+    private applyLimits() {
+        let camera = this.camera;
+        if (!camera) return;
+        let radians = Math.PI / 180;
+        let alpha = this.alpha ?? Math.PI / 2, beta = this.beta ?? this.defaultBeta;
+        let turn = this.turnLimit != null && this.turnLimit >= 0 ? this.turnLimit * radians : null;
+        camera.lowerAlphaLimit = turn == null ? null : alpha - turn;
+        camera.upperAlphaLimit = turn == null ? null : alpha + turn;
+        let tilt = this.tiltLimit != null && this.tiltLimit >= 0 ? this.tiltLimit * radians : Infinity;
+        // Babylon's own limits, just short of straight down and straight up.
+        camera.lowerBetaLimit = Math.max(0.01, beta - tilt);
+        camera.upperBetaLimit = Math.min(Math.PI - 0.01, beta + tilt);
+        camera.panningSensibility = this.pan == "false" ? 0 : this.defaultPanning;
     }
 
     private stopEase() {
@@ -589,6 +628,8 @@ export class GardenModelViewer extends LitElement {
                 this.frame();
             if (changed.has("alpha") && this.alpha != null) camera.alpha = this.alpha;
             if (changed.has("beta") && this.beta != null) camera.beta = this.beta;
+            if (["alpha", "beta", "turnLimit", "tiltLimit", "pan"].some(name => changed.has(name))) this.applyLimits();
+            if (!changed.has("radius") && (changed.has("zoomIn") || changed.has("zoomOut"))) this.frame();
         }
     }
 
@@ -636,8 +677,8 @@ export class GardenModelViewer extends LitElement {
         if (!camera || e.target != this || e.ctrlKey || e.metaKey || e.altKey) return;
         let step = Math.PI / 18;
         switch (e.key) {
-            case "ArrowLeft": camera.alpha += step; break;
-            case "ArrowRight": camera.alpha -= step; break;
+            case "ArrowLeft": camera.alpha = Math.min(camera.alpha + step, camera.upperAlphaLimit ?? Infinity); break;
+            case "ArrowRight": camera.alpha = Math.max(camera.alpha - step, camera.lowerAlphaLimit ?? -Infinity); break;
             case "ArrowUp": camera.beta = Math.max(camera.beta - step, camera.lowerBetaLimit ?? 0.01); break;
             case "ArrowDown": camera.beta = Math.min(camera.beta + step, camera.upperBetaLimit ?? Math.PI - 0.01); break;
             case "+": case "=": camera.radius = Math.max(camera.radius / 1.1, camera.lowerRadiusLimit ?? 0); break;
@@ -664,6 +705,8 @@ export class GardenModelViewer extends LitElement {
             camera.pinchDeltaPercentage = 0.01;
             // glTF models face +z, which the loader keeps: start in front of the model.
             camera.alpha = this.alpha ?? Math.PI / 2;
+            this.defaultBeta = camera.beta;
+            this.defaultPanning = camera.panningSensibility;
             if (this.beta != null) camera.beta = this.beta;
             this.viewObserver = camera.onViewMatrixChangedObservable.add(() => this.onViewChanged());
         }
@@ -712,7 +755,7 @@ export class GardenModelViewer extends LitElement {
         let reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)");
         this.rotateObserver = scene.onBeforeRenderObservable.add(() => {
             let camera = this.camera;
-            if (!camera || this.touched || reduce?.matches) return;
+            if (!camera || this.touched || this.turnLimit != null || reduce?.matches) return;
             camera.alpha += this.autoRotate * Math.PI / 180 * scene.getEngine().getDeltaTime() / 1000;
         });
     }
@@ -758,12 +801,13 @@ export class GardenModelViewer extends LitElement {
         // drawn since), and the model would be seen from behind.
         camera.setTarget(centre, false, false, true);
         camera.radius = radius;
-        camera.lowerRadiusLimit = Math.min(r * 1.2, radius);
-        camera.upperRadiusLimit = Math.max(fit, radius) * 4;
+        camera.lowerRadiusLimit = this.zoomIn >= 1 ? radius / this.zoomIn : Math.min(r * 1.2, radius);
+        camera.upperRadiusLimit = this.zoomOut >= 1 ? radius * this.zoomOut : Math.max(fit, radius) * 4;
         camera.minZ = r * 0.01;
         camera.maxZ = (camera.upperRadiusLimit + r) * 2;
         if (this.alpha != null) camera.alpha = this.alpha;
         if (this.beta != null) camera.beta = this.beta;
+        this.applyLimits();
         // The viewer's own view, not a person's move.
         let t = camera.target;
         this.placed = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius, target: { x: t.x, y: t.y, z: t.z } };
