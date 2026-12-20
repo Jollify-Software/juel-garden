@@ -141,7 +141,10 @@ The page sizes it with CSS (300 px wide and 2:1 by default).
 | `alpha`, `beta` | front, from a little above | The start angles, in radians, as `<garden-camera>`. A change after load turns the camera. |
 | `radius` | fits the model | The start distance from the model's centre, in metres. A change after load moves the camera (removed: fits again). |
 | `wheel` | `ctrl` | The wheel scrolls the page unless Ctrl (⌘) is held; `zoom`: it always zooms. |
-| `auto-rotate` | off | Degrees a second to turn on its own, until someone touches it. Not while the page prefers reduced motion. |
+| `auto-rotate` | off | Degrees a second to turn on its own, until someone touches it. Not while the page prefers reduced motion, nor with a `turn-limit`. |
+| `turn-limit`, `tilt-limit` | none | The furthest a person can turn or tilt the model, in degrees each way from the start view (a relief with no back, a statue shown from its best side). |
+| `zoom-in`, `zoom-out` | up to the model; 4 | The closest, as the size against the start's (`2`: twice as big), and the furthest, as the distance against the start's (`1`: no further). |
+| `pan` | on | `false`: a right-button or two-finger drag doesn't slide the model off centre. |
 | `poster` | | An image shown until the model's first frame (and in its place, without WebGL). |
 | `materials` | | `standard`: passed to the model (see `<garden-mesh-model>`). |
 | `label` | the file name | What screen readers hear (`aria-label`; the viewer has `role="img"`). |

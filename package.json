@@ -161,6 +161,7 @@
     "test:camera-clip": "node tests/camera-clip.js",
     "test:one-shot-hold": "node tests/one-shot-hold.js",
     "test:model-viewer": "node tests/model-viewer.js",
+    "test:model-viewer-limits": "node tests/model-viewer-limits.js",
     "test:model-viewer-deferred": "node tests/model-viewer-deferred.js",
     "test:model-view-sync": "node tests/model-view-sync.js",
     "test:model-viewer:viewer": "npm run build:viewer && node tests/model-viewer.js --viewer",
