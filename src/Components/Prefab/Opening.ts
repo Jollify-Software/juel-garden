@@ -7,6 +7,7 @@ import { Vector3Convert } from "../../Converters/Vector3Convert";
 import { GardenElement } from "../../GardenElement";
 import { GardenMesh } from "../../GardenMesh";
 import { GardenRoom } from "./Room";
+import { Modifier } from "../../Modifiers/Modifier";
 
 /**
  * Cuts a doorway-shaped hole into one or more other meshes via CSG, wherever
@@ -18,7 +19,7 @@ import { GardenRoom } from "./Room";
  * {@link "Utils/resolveElements"!resolveElements}), `type` (`"square"`, the only type today; any
  * other value warns and cuts nothing),
  * `width`, `height` (default room wall height minus 1), `depth` (default
- * double wall thickness), `position`.
+ * double wall thickness), `position`, `rotation` (degrees: the hole through a wall that stands at an angle).
  *
  * @example
  * ```html
@@ -99,6 +100,10 @@ export class GardenDoorway extends GardenMesh {
                     new Vector3(0, 0.5 - GardenDoorway.SILL_DROP / 2, 0)
                 );
             }
+
+            let { rotation } = Modifier.transformOf(this);
+            if (rotation)
+                this.mesh.rotation = rotation;
 
             this.mesh.isVisible = false;
             let thisCsg = CSG.FromMesh(this.mesh);
