@@ -788,6 +788,8 @@ styled by the page's CSS like any other element (`npm run test:html-texture`):
   corners and cut-outs show the scene through.
 - `html-unlit`: the content shows in its own colours whatever the lights.
 
+- `html-fit`: content taller than its box is made smaller until it fits, down to half: its font size, and `--html-fit`
+  (1 to 0.5) for its styles to size anything else by.
 - `html-input`: taps reach the content. A tap, click or headset controller trigger on the surface (down and up
   again in place, so a drag to look round isn't one) dispatches a `click` on the element drawn there, and the mesh
   element fires `garden-html-click` (`HtmlInput`).

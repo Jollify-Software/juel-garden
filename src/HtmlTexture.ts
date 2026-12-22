@@ -43,6 +43,7 @@ interface HtmlSource {
  *   shape), blended with the scene.
  * - `html-unlit` -- the surface ignores the scene's lights, so the content shows in its
  *   own colours whichever way it faces (a sign, a slide panel).
+ * - `html-fit` -- content taller than its box is made smaller until it fits (`--html-fit`, 1 to 0.5, for its styles).
  * - `html-input` -- taps on the surface reach the content (a `click` on the element drawn
  *   there), and a quiz in it (`.garden-quiz`) can be answered by tap, pointer or one key:
  *   see {@link "HtmlInput"!HtmlInput} and {@link "HtmlQuiz"!HtmlQuiz}.
@@ -165,6 +166,13 @@ export class HtmlTexture {
             host.style.display = "inline-block";
         }
         await document.fonts?.ready;
+        await HtmlTexture.inlinePictures(source.content);
+        if (this.disposed)
+            return;
+        if (this.element.hasAttribute("html-fit"))
+            HtmlTexture.fit(host, source.content);
+        // Its own changes to the content (above) aren't a reason to draw it again.
+        this.observer?.takeRecords();
         let box = host.getBoundingClientRect();
         let width = Math.max(1, Math.ceil(box.width)), height = Math.max(1, Math.ceil(box.height));
 
@@ -205,6 +213,54 @@ export class HtmlTexture {
         if (this.element.hasAttribute("html-input"))
             HtmlInput.attach(this.element, source.content);
         this.element.dispatchEvent(new CustomEvent("garden-html-rendered", { detail: { width: textureWidth, height: textureHeight } }));
+    }
+
+    /**
+     * Pictures as data, on a page a service worker answers for (the Jollify app's Present, a package played in a browser):
+     * html2canvas draws a copy of the page in a blank frame, which has no worker, so every picture there was missing.
+     */
+    private static async inlinePictures(content: HTMLElement) {
+        if (!navigator.serviceWorker?.controller)
+            return;
+        await Promise.all([content, ...Array.from(content.querySelectorAll("img"))].map(async img => {
+            if (!(img instanceof HTMLImageElement))
+                return;
+            let src = img.currentSrc || img.src;
+            if (!src || new URL(src, location.href).origin != location.origin || !/^https?:/.test(src))
+                return;
+            try {
+                let response = await fetch(src);
+                if (!response.ok)
+                    return;
+                let blob = await response.blob();
+                let data = await new Promise<string>((done, fail) => {
+                    let reader = new FileReader();
+                    reader.onload = () => done(reader.result as string);
+                    reader.onerror = () => fail(reader.error);
+                    reader.readAsDataURL(blob);
+                });
+                img.removeAttribute("srcset");
+                img.src = data;
+                await img.decode();
+            } catch (e) {
+                console.warn("texture=\"html\": a picture couldn't be read", src, e);
+            }
+        }));
+    }
+
+    /**
+     * `html-fit`: content taller than its box is made smaller until it fits, down to half. Its font size is set, and
+     * `--html-fit` (1 to 0.5) for what its styles size otherwise (a picture's greatest height, say).
+     */
+    private static fit(host: HTMLElement, content: HTMLElement) {
+        content.style.removeProperty("--html-fit");
+        content.style.fontSize = "";
+        let base = parseFloat(getComputedStyle(content).fontSize);
+        for (let k = 1; k > .5 && (content.scrollHeight > content.clientHeight + 1 || content.scrollHeight > host.clientHeight + 1);) {
+            k = Math.round((k - .05) * 100) / 100;
+            content.style.setProperty("--html-fit", String(k));
+            content.style.fontSize = `${base * k}px`;
+        }
     }
 
     /** The diffuse texture's alpha and lighting, on the material wearing it. */
