@@ -118,6 +118,7 @@
     "test:characters": "node tests/characters.js",
     "test:nature": "node tests/nature.js",
     "test:nature-elements": "node tests/nature-elements.js",
+    "test:meadow": "node tests/meadow.js",
     "test:precompile": "node tests/precompile.js",
     "test:ktx2": "node tests/ktx2.js",
     "test:model-skinned": "node tests/model-skinned.js",
