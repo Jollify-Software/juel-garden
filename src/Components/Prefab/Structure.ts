@@ -46,7 +46,8 @@ interface AxisOverlap {
  * automatic opening between them just because their floor/ceiling happen to touch --
  * unlike a shared wall, a shared floor doesn't imply anything should walk through it.
  * An opening is only cut where a whitelisted vertical connector (currently just
- * <garden-stairs>) actually reaches into a room's floor.
+ * <garden-stairs>) actually reaches into a room's floor. Stairs turned about the upright
+ * axis cut a hole turned with them, the size of the stairs.
  *
  * Attributes: `opening-width`, `opening-height`, `opening-depth` (the fixed
  * cut dimensions used at every detected join), `tolerance` (how close two
@@ -267,11 +268,36 @@ export class GardenStructure extends GardenElement {
         if (overlapX.hi - overlapX.lo <= this.tolerance || overlapZ.hi - overlapZ.lo <= this.tolerance)
             return false;
 
-        this.cutFloor(room, floorY, overlapX, overlapZ);
+        this.cutFloor(room, floorY, overlapX, overlapZ, this.turnedFootprint(connector));
         return true;
     }
 
-    private cutFloor(room: GardenRoom, floorY: number, overlapX: Pick<AxisOverlap, "lo" | "hi">, overlapZ: Pick<AxisOverlap, "lo" | "hi">) {
+    /**
+     * Where a connector stands when it's turned to an angle: its own width, depth and centre, and its turn (radians).
+     * Its world box is then bigger than it is, and a hole that size leaves gaps to fall through beside the stairs. Null
+     * when it's square to the axes (a quarter turn too), whose world box is exact.
+     */
+    private turnedFootprint(el: GardenMesh): { width: number, depth: number, x: number, z: number, yaw: number } | null {
+        let world = el.mesh.getWorldMatrix();
+        let along = Vector3.TransformNormal(new Vector3(1, 0, 0), world);
+        let up = Vector3.TransformNormal(new Vector3(0, 1, 0), world);
+        let yaw = Math.atan2(-along.z, along.x);
+        let offSquare = Math.abs(yaw - Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2));
+        // Tipped over as well: not a flight standing on a floor, so its box has to do.
+        if (offSquare < 1e-3 || Math.abs(up.x) + Math.abs(up.z) > 1e-3)
+            return null;
+        let box = el.mesh.getBoundingInfo().boundingBox;
+        let size = box.maximum.subtract(box.minimum);
+        let centre = Vector3.TransformCoordinates(box.maximum.add(box.minimum).scale(.5), world);
+        return {
+            width: size.x * along.length(),
+            depth: size.z * Vector3.TransformNormal(new Vector3(0, 0, 1), world).length(),
+            x: centre.x, z: centre.z, yaw
+        };
+    }
+
+    private cutFloor(room: GardenRoom, floorY: number, overlapX: Pick<AxisOverlap, "lo" | "hi">, overlapZ: Pick<AxisOverlap, "lo" | "hi">,
+        turned: { width: number, depth: number, x: number, z: number, yaw: number } | null = null) {
         let scene = this.getScene();
         let width = overlapX.hi - overlapX.lo;
         let depth = overlapZ.hi - overlapZ.lo;
@@ -284,8 +310,21 @@ export class GardenStructure extends GardenElement {
         cutter.position = new Vector3(centerX, floorY, centerZ);
         cutter.isVisible = false;
 
+        let hole = CSG.FromMesh(cutter);
+        if (turned) {
+            // The part of the turned stairs that is within the room, so the hole keeps off the walls as an upright one does.
+            let own = MeshBuilder.CreateBox("structure-floor-opening-turned", {
+                width: turned.width, height: room.thickness * 4, depth: turned.depth
+            }, scene);
+            own.position = new Vector3(turned.x, floorY, turned.z);
+            own.rotation = new Vector3(0, turned.yaw, 0);
+            own.isVisible = false;
+            hole = CSG.FromMesh(own).intersect(hole);
+            own.dispose();
+        }
+
         let mat = room.getMaterial();
-        let mesh: Mesh = CSG.FromMesh(room.mesh).subtract(CSG.FromMesh(cutter)).toMesh(room.id, mat, scene, true);
+        let mesh: Mesh = CSG.FromMesh(room.mesh).subtract(hole).toMesh(room.id, mat, scene, true);
         room.setMesh(mesh);
         // CSG.subtract().toMesh() doesn't reliably preserve which submesh belonged to
         // which original wall -- see GardenRoom.fixMaterialIndices for the empirical
