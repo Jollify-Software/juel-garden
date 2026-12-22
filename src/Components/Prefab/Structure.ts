@@ -123,6 +123,7 @@ export class GardenStructure extends GardenElement {
 
             await Promise.all(children.map(el => el.whenReady));
 
+            this.connectors = children.filter(el => !(el instanceof GardenRoom) && !(el instanceof GardenWall) && !!el.mesh);
             this.drawnPairs = this.doorways === "except-drawn" ? this.pairsWithDrawnOpenings(children) : new Set();
 
             for (let i = 0; i < children.length; i++) {
@@ -486,7 +487,8 @@ export class GardenStructure extends GardenElement {
 
         let floorY = this.doorwayBase(curved, aBox.minimumWorld.y, other, bBox.minimumWorld.y);
         for (let at of doorways)
-            this.cutDoorway(curved, other, at, floorY);
+            if (!this.opensOntoDrop(curved, other, at.x, floorY, at.z))
+                this.cutDoorway(curved, other, at, floorY);
         return true;
     }
 
@@ -501,6 +503,31 @@ export class GardenStructure extends GardenElement {
             best = Math.min(best, Math.hypot(p.x - (ax + bx * t), p.z - (az + bz * t)));
         }
         return best;
+    }
+
+    /** This structure's children that aren't rooms or walls: what could stand under a doorway above the floor (stairs). */
+    private connectors: GardenMesh[] = [];
+    /** Floors this much apart (metres), or more, are different storeys: a step or a dais is less. */
+    static readonly STOREY_STEP = 1;
+
+    /**
+     * A doorway between two rooms on different floor levels, at `x`, `z` and `base` high, that would open onto a drop:
+     * nothing in the structure reaches its threshold. An upper gallery beside a tall hall shares a wall with it, and a
+     * room above another its corner of one; neither is a way through, unless stairs come up to it there. A door
+     * wanted there anyway (a bridge outside the structure) is drawn, with `<garden-opening>`.
+     */
+    private opensOntoDrop(a: GardenMesh, b: GardenMesh, x: number, base: number, z: number): boolean {
+        if (!(a instanceof GardenRoom) || !(b instanceof GardenRoom))
+            return false;
+        if (Math.abs((a.position?.y ?? 0) - (b.position?.y ?? 0)) < GardenStructure.STOREY_STEP)
+            return false;
+        return !this.connectors.some(el => {
+            el.mesh.computeWorldMatrix(true);
+            let { minimumWorld: min, maximumWorld: max } = el.mesh.getBoundingInfo().boundingBox;
+            let reach = this.openingWidth;
+            return Math.abs(max.y - base) < GardenStructure.STOREY_STEP / 2 &&
+                x >= min.x - reach && x <= max.x + reach && z >= min.z - reach && z <= max.z + reach;
+        });
     }
 
     private cutDoorway(first: GardenMesh, second: GardenMesh, at: Vector3, floorY: number) {
@@ -571,6 +598,9 @@ export class GardenStructure extends GardenElement {
                 center[axis] = (overlap[axis].lo + overlap[axis].hi) / 2;
             }
         }
+
+        if (this.opensOntoDrop(a, b, center.x, center.y - size.y / 2, center.z))
+            return;
 
         let cutter = MeshBuilder.CreateBox("structure-opening", {
             width: size.x, height: size.y, depth: size.z
