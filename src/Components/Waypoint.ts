@@ -281,7 +281,7 @@ export class GardenWaypoint extends GardenElement {
             this.reticle.material = unlit("waypoint-reticle", "#ffffff", 0.85);
             this.reticle.scaling.setAll(0.001);
             // Dark edges just behind the white ring and disc, so the reticle reads on a white
-            // platform or wall as well as on the sky (ClassVR's text panels and platforms are pale).
+            // platform or wall as well as on the sky (text panels and platforms are often pale).
             const outline = MeshBuilder.CreateTorus("waypoint-reticle-outline", { diameter: 0.04 * d, thickness: 0.009 * d, tessellation: 32 }, scene);
             outline.rotation.x = Math.PI / 2;
             outline.material = unlit("waypoint-reticle-outline", "#1a1a1a", 0.5);

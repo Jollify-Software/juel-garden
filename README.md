@@ -141,7 +141,10 @@ The page sizes it with CSS (300 px wide and 2:1 by default).
 | `alpha`, `beta` | front, from a little above | The start angles, in radians, as `<garden-camera>`. A change after load turns the camera. |
 | `radius` | fits the model | The start distance from the model's centre, in metres. A change after load moves the camera (removed: fits again). |
 | `wheel` | `ctrl` | The wheel scrolls the page unless Ctrl (⌘) is held; `zoom`: it always zooms. |
-| `auto-rotate` | off | Degrees a second to turn on its own, until someone touches it. Not while the page prefers reduced motion. |
+| `auto-rotate` | off | Degrees a second to turn on its own, until someone touches it. Not while the page prefers reduced motion, nor with a `turn-limit`. |
+| `turn-limit`, `tilt-limit` | none | The furthest a person can turn or tilt the model, in degrees each way from the start view (a relief with no back, a statue shown from its best side). |
+| `zoom-in`, `zoom-out` | up to the model; 4 | The closest, as the size against the start's (`2`: twice as big), and the furthest, as the distance against the start's (`1`: no further). |
+| `pan` | on | `false`: a right-button or two-finger drag doesn't slide the model off centre. |
 | `poster` | | An image shown until the model's first frame (and in its place, without WebGL). |
 | `materials` | | `standard`: passed to the model (see `<garden-mesh-model>`). |
 | `label` | the file name | What screen readers hear (`aria-label`; the viewer has `role="img"`). |
@@ -508,6 +511,7 @@ needs, all declared (together in [examples/Physics/joints.html](examples/Physics
 | `collide-events="false"` | No `garden-collide` events for that body, so Havok needn't report its contacts: cheaper with many bodies |
 | `<garden-ragdoll>` | In a rigged `<garden-mesh-model>`, with a `<garden-ragdoll-bone>` per bone group (`bones`, `size`/`width`/`height`/`depth`, `box-offset`, `rotation-axis`, `min`/`max`, `joint`): boxes ride the animation until `limp` (or `limp()`), then it falls; `impulse(v, bone)`; `garden-ragdoll` event. The skeleton's top bone must have a box (`test:ragdoll`) |
 | `<garden-physics debug>` | Wireframes of every body (`debug="moving"`: not the static ones) |
+| `rest-speed`, `rest-time`, `garden-rest` | `garden-rest` fires (and `atRest` turns true) once every dynamic body has stayed under `rest-speed` (default `0.05`) for `rest-time` seconds of physics time (default `0.2`): "the shot is over" for a turn-based game. A body bouncing straight off a wall stops dead for one step before the bounce sends it back, so a single slow step isn't a rest; a game that holds the physics steps back (a pause) doesn't count the hold. `rest-time="0"` rests on the first slow step (`test:physics-rest`) |
 
 **Extra cameras** (`test:viewport`): a second `<garden-camera viewport="x y w h">` (fractions,
 from the bottom-left) is drawn over the main one -- a picture-in-picture view, a rear-view mirror,
@@ -745,6 +749,23 @@ in a picture from before letters were kept apart (one path) too. It fires `garde
 
 ```html
 <garden-word-art src="assets/word-art/Summer Fair.svg" height="1" depth="0.2" position="0 2 5"></garden-word-art>
+```
+
+## A framed picture (`<garden-picture>`)
+
+`<garden-picture>` hangs a picture in a frame, for a gallery's painting, a museum's photograph or a poster in a hall
+(Jollify's "Picture on a wall", Parterre's `picture` fixture). `src` is the picture, `width` its width inside the frame
+in metres (default 1), and `height` its height (left out, the picture's own shape sets it). `frame` is the frame's colour
+(default a dark wood, `#3b2a1a`; `none` for a poster with no frame), `frame-width` how wide it is round the picture
+(default 0.05) and `depth` how far it stands out from the wall (default 0.04). `label` puts words on a small card under
+the picture's right-hand corner, as a museum labels a painting. Its back is on the element's origin and its face towards
+-z (as `<garden-word-art>` faces), so `position` is a point on the wall and `rotation` turns it to face the room. The
+picture glows a little of its own, so it reads on a dim wall. It fires `garden-picture-ready` (`{ width, height }`), or
+`garden-model-error` when the picture can't be read: the frame is built round a plain grey picture then
+(`npm run test:picture`).
+
+```html
+<garden-picture src="pictures/harbour.jpg" width="1.2" label="The Harbour, 1898" position="0 1.6 4.9"></garden-picture>
 ```
 
 ## HTML on a surface (`texture="html"`)
