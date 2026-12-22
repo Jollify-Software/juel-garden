@@ -204,5 +204,12 @@ export function CurvedStairs(scene: Scene, height: number = 2, stepWidth: number
         [0, 0]
     ])
 
+    // The faces above are for a flight that bends right; its mirror image has them all inside out (no steps to see from
+    // above, and none to stand on), so they go the other way round.
+    if (ccw) {
+        faces.forEach(face => face.reverse());
+        uvs.forEach(uv => uv.reverse());
+    }
+
     return buildMesh(scene, verts, faces, uvs);
 }

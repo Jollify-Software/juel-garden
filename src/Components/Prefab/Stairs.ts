@@ -18,7 +18,11 @@ import { customElement, property } from "lit/decorators.js";
  *
  * Attributes: `width`, `height`, `depth`, `curvature` (degrees -- when set,
  * builds a curved staircase instead of a straight one; `depth` is ignored in
- * that case).
+ * that case), and for a curved one `inner-radius` (metres from the middle of the
+ * curve to the inner end of the steps, 3) and `turn` (`right`, the default, or
+ * `left`: which way it bends for someone climbing it).
+ *
+ * Both start at the middle of the bottom step's front edge and set off towards +z.
  *
  * @example
  * ```html
@@ -33,6 +37,8 @@ export class GardenStairs extends GardenMesh {
     @property({ type: Number }) height: number = 4;
     @property({ type: Number }) depth: number = 4;
     @property({ type: Number }) curvature: number;
+    @property({ type: Number, attribute: "inner-radius" }) innerRadius: number;
+    @property({ type: String }) turn: string;
 
     constructor() {
         super();
@@ -46,7 +52,7 @@ export class GardenStairs extends GardenMesh {
         let mesh: Mesh;
 
         if (this.curvature) {
-            mesh = StairsFunctions.curved(scene, this.height, this.width, StepType.STEP_HEIGHT, 2, .2, this.curvature);
+            mesh = StairsFunctions.curved(scene, this.height, this.width, StepType.STEP_HEIGHT, 2, .2, this.curvature, this.curveRadius(), this.turnsLeft());
         } else {
             mesh = StairsFunctions.straight(scene, this.width, this.height, this.depth, StepType.STEP_HEIGHT, 2, .2, true);
             //this.straightStairs();
@@ -57,6 +63,43 @@ export class GardenStairs extends GardenMesh {
                 mesh
             );
         }
+    }
+
+    private curveRadius(): number {
+        return this.innerRadius >= 0 ? this.innerRadius : 3;
+    }
+
+    private turnsLeft(): boolean {
+        return (this.turn ?? "").trim().toLowerCase() == "left";
+    }
+
+    /** A point of the curve in the stairs' own space (x, z): `radius` from its middle, `degrees` round from the bottom step. */
+    private onCurve(radius: number, degrees: number): Vector2 {
+        let side = this.turnsLeft() ? 1 : -1;
+        let t = degrees * Math.PI / 180;
+        return new Vector2(side * (Math.cos(t) * radius - this.curveRadius() - this.width / 2), Math.sin(t) * radius);
+    }
+
+    /** A curved flight's outline from above, in its own space (x, z); null for a straight one, which fills its box. */
+    footprint(): Vector2[] | null {
+        if (!this.curvature)
+            return null;
+        // The same number of straight pieces as it has steps, so the hole cut for it fits it exactly.
+        let steps = Math.max(Math.ceil(this.height / .2 - 1e-6), 1);
+        let inner: Vector2[] = [], outer: Vector2[] = [];
+        for (let i = 0; i <= steps; i++) {
+            let at = this.curvature * i / steps;
+            inner.push(this.onCurve(this.curveRadius(), at));
+            outer.push(this.onCurve(this.curveRadius() + this.width, at));
+        }
+        return [...outer, ...inner.reverse()];
+    }
+
+    /** The two ends of a curved flight's top step, in its own space (x, z); null for a straight one. */
+    topEdge(): [Vector2, Vector2] | null {
+        return this.curvature
+            ? [this.onCurve(this.curveRadius(), this.curvature), this.onCurve(this.curveRadius() + this.width, this.curvature)]
+            : null;
     }
 
     straightStairs() {
