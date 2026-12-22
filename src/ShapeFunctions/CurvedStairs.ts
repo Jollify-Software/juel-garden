@@ -40,9 +40,10 @@ export function CurvedStairs(scene: Scene, height: number = 2, stepWidth: number
         stepHeight = height / numSteps;
     }
     else {
-        stepHeight = userStepHeight;
-        numSteps = Math.max(Math.floor(height / userStepHeight), 1);
-        height = stepHeight * numSteps;
+        // As many steps as it takes to reach the top, none higher than asked: whole steps of that height stopped
+        // short of a floor that wasn't a multiple of it (up to a step's height below a storey of 4.75 m).
+        numSteps = Math.max(Math.ceil(height / userStepHeight - 1e-6), 1);
+        stepHeight = height / numSteps;
     }
 
     var deltaAngle = curvature * toRadians / numSteps;
