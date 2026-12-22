@@ -8,6 +8,7 @@ import { customElement, property } from "lit/decorators.js";
 import { CameraJump } from "../CameraTypes/CameraJump";
 import { CameraFall } from "../CameraTypes/CameraFall";
 import { CameraHint } from "../CameraTypes/CameraHint";
+import { CameraRoomNames, CameraVisitMenu } from "../CameraTypes/CameraVisit";
 import { CameraJumpButton } from "../CameraTypes/CameraJumpButton";
 import { CameraTouchMove } from "../CameraTypes/CameraTouchMove";
 import { ThumbPad } from "../Utils/ThumbPad";
@@ -65,6 +66,13 @@ import { GardenScene } from "./Scene";
  * `hint` (a `type="free"` camera): a line of words on how to move, until the visitor has taken a few
  * steps or for 15 seconds. Bare, the words suit the device; or `hint="Your own words"`; `false` or left
  * out, none. Not on a camera with a `viewport` or `controls="false"` ({@link CameraHint}).
+ *
+ * `room-names` (a `type="free"` camera): the name of the room the visitor walks into (`<garden-room label="Library">`), at the
+ * top of the screen for a few seconds ({@link CameraRoomNames}).
+ *
+ * `visit-menu` (a `type="free"` camera): Start again, back to where the visit began ({@link startAgain}), and, in a page opened
+ * with `?closable` or `?closable=back` in its address, Close ({@link CameraVisitMenu}). Both opt-in, and not on a camera with
+ * a `viewport` or `controls="false"`.
  *
  * **The keys work from the start.** Babylon reads the keyboard from the canvas, so in a page that's only
  * a scene the camera takes the focus as it attaches. Not in a frame or an `embedded` scene, where the
@@ -141,6 +149,10 @@ export class GardenCamera extends GardenElement {
     @property({ type: Number }) fall: number;
     /** Words on how to move, for a while (bare: the device's own); see the class notes. */
     @property() hint: string;
+    /** Names the room walked into, for a few seconds; see the class notes. */
+    @property({ attribute: "room-names", converter: (v: string | null) => v != null && v !== "false" }) roomNames: boolean = false;
+    /** Start again and Close on the screen; see the class notes. */
+    @property({ attribute: "visit-menu", converter: (v: string | null) => v != null && v !== "false" }) visitMenu: boolean = false;
     /**
      * The near clip plane, in metres (the camera's `minZ`). Babylon's default is 1, which
      * clips a small model seen from close by; `near="0.01"` shows a 60 cm model from 1 m.
@@ -344,6 +356,16 @@ export class GardenCamera extends GardenElement {
     /** The words on how to move, for a camera with `hint`; a page can set its `visible`. */
     moveHint: CameraHint;
 
+    /** The name of the room walked into, for a camera with `room-names`; a page can set its `visible`. */
+    roomNamer: CameraRoomNames;
+
+    /** Start again and Close, for a camera with `visit-menu`; a page can set its `visible`. */
+    visitButtons: CameraVisitMenu;
+
+    /** Where the visit began, for {@link startAgain}. */
+    private began: { position: Vector3, rotation: Vector3 } | null = null;
+    private showHint: (() => void) | null = null;
+
     /** Tap-to-walk and the fading thumbstick, for a `type="free"` camera on a touch screen. */
     touchMove: CameraTouchMove;
 
@@ -352,6 +374,12 @@ export class GardenCamera extends GardenElement {
         this.faller = null;
         this.moveHint?.dispose();
         this.moveHint = null;
+        this.showHint = null;
+        this.roomNamer?.dispose();
+        this.roomNamer = null;
+        this.visitButtons?.dispose();
+        this.visitButtons = null;
+        this.began = null;
         this.jumpButton?.dispose();
         this.jumpButton = null;
         this.jumper?.dispose();
@@ -367,6 +395,26 @@ export class GardenCamera extends GardenElement {
         // Removed for good, it's already out of the document: arrange the scene it was in.
         if (this.sceneEl)
             GardenCamera.arrange(this.sceneEl, scene);
+    }
+
+    /**
+     * Back to where the visit began, facing the way it first faced, with the `hint` and the room's name shown again; with a
+     * `<garden-waypoint>`, to its first stop. For a `type="free"` camera.
+     */
+    startAgain() {
+        let tour = this.querySelector("garden-waypoint") as any;
+        if (tour?.stopCount) {
+            if (tour.index == 0) tour.back();
+            else tour.go(0);
+            return;
+        }
+        if (!this.began || !(this.camera instanceof FreeCamera)) return;
+        this.camera.cameraDirection.setAll(0);
+        this.camera.cameraRotation.setAll(0);
+        this.camera.position.copyFrom(this.began.position);
+        this.camera.rotation.copyFrom(this.began.rotation);
+        this.showHint?.();
+        this.roomNamer?.again();
     }
 
     async updated() {
@@ -456,8 +504,22 @@ export class GardenCamera extends GardenElement {
         // After the touch walk, so the words name its stick only when there is one.
         let hint = this.getAttribute("hint");
         if (hint != null && hint.toLowerCase() != "false" && (this.type ?? "").toLowerCase() == "free" && this.camera instanceof FreeCamera
-            && controls != "false" && !viewport)
-            this.moveHint = new CameraHint(document.body, hint || CameraHint.words(CameraTouchMove.wanted(), !!this.jumper, !!this.touchMove), this.camera, scene);
+            && controls != "false" && !viewport) {
+            let walker = this.camera;
+            this.showHint = () => {
+                this.moveHint?.dispose();
+                this.moveHint = new CameraHint(document.body, hint || CameraHint.words(CameraTouchMove.wanted(), !!this.jumper, !!this.touchMove), walker, scene);
+            };
+            this.showHint();
+        }
+
+        if ((this.type ?? "").toLowerCase() == "free" && this.camera instanceof FreeCamera && controls != "false" && !viewport) {
+            this.began = { position: this.camera.position.clone(), rotation: this.camera.rotation.clone() };
+            if (this.roomNames)
+                this.roomNamer = new CameraRoomNames(document.body, this.camera, scene);
+            if (this.visitMenu)
+                this.visitButtons = new CameraVisitMenu(document.body, () => this.startAgain(), this.camera, scene);
+        }
 
         if (target && !point && "setTarget" in this.camera && !("chaseTarget" in this.camera)) {
             // An arc camera orbiting an element: it follows the mesh.
