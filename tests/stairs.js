@@ -51,6 +51,20 @@ function check(name, ok, info = "") {
             check(`${id}: every uv is finite`, uv.nonFinite == 0, JSON.stringify(uv));
             check(`${id}: uvs span the steps (u and v both vary)`, uv.u[1] > uv.u[0] && uv.v[1] > uv.v[0], JSON.stringify(uv));
         }
+        // A climb that isn't a whole number of 0.2 m steps still reaches the floor above.
+        const tops = await page.evaluate(async () => {
+            const scene = document.querySelector("garden-scene");
+            const all = [["", "4.75"], ["90", "4.75"], ["", "4"]].map(([curvature, height]) => {
+                const el = document.createElement("garden-stairs");
+                el.setAttribute("height", height); el.setAttribute("width", "2"); el.setAttribute("depth", "8");
+                if (curvature) el.setAttribute("curvature", curvature);
+                scene.append(el);
+                return el;
+            });
+            await new Promise(r => setTimeout(r, 1500));
+            return all.map(el => { const ys = Array.from(el.mesh?.getVerticesData("position") ?? []).filter((_, i) => i % 3 == 1); return +(Math.max(...ys) - Math.min(...ys)).toFixed(3); });
+        });
+        check("stairs reach their whole height, straight and curved", JSON.stringify(tops) == "[4.75,4.75,4]", JSON.stringify(tops));
         check("no errors", errors.length == 0, errors.join(" | "));
     } finally {
         await browser.close();

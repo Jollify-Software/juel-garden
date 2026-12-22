@@ -1,11 +1,13 @@
+import earcut from "earcut";
 import { CSG } from "@babylonjs/core/Meshes/csg";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { customElement, property } from "lit/decorators.js";
 import { GardenElement } from "../../GardenElement";
 import { GardenMesh } from "../../GardenMesh";
 import { GardenRoom } from "./Room";
+import { GardenStairs } from "./Stairs";
 import { GardenWall } from "./Wall";
 import { resolveElements } from "../../Utils/resolveElements";
 
@@ -38,7 +40,8 @@ interface AxisOverlap {
  * (rooms, stairs). A `<garden-wall>` is handled separately (see tryWallCrossing) --
  * its own centreline is walked against each other child's box and a doorway cut
  * where it pierces one -- so a curved wall running into a room joins without a
- * hand-placed opening. Other rotated/curved children (a `curvature` stairway, a
+ * hand-placed opening. A curved flight cuts the floor above it to its own shape but never
+ * a doorway: what its box touches says nothing about where it goes. Other shapes (a
  * dome roof) still need a hand-placed <garden-opening>.
  *
  * Floor/ceiling joins (the touch axis is "y") are handled separately from wall joins
@@ -123,6 +126,7 @@ export class GardenStructure extends GardenElement {
 
             await Promise.all(children.map(el => el.whenReady));
 
+            this.connectors = children.filter(el => !(el instanceof GardenRoom) && !(el instanceof GardenWall) && !!el.mesh);
             this.drawnPairs = this.doorways === "except-drawn" ? this.pairsWithDrawnOpenings(children) : new Set();
 
             for (let i = 0; i < children.length; i++) {
@@ -172,6 +176,10 @@ export class GardenStructure extends GardenElement {
 
         // Drawn doors only: no wall joins at all (stairs above still cut their floors).
         if (this.doorways === "none")
+            return;
+
+        // A curved flight's box is mostly empty: where it meets a wall says nothing about where the stairs do.
+        if ([a, b].some(el => el instanceof GardenStairs && el.curvature))
             return;
 
         // A door is drawn between these two: their shared wall keeps only that one.
@@ -268,8 +276,35 @@ export class GardenStructure extends GardenElement {
         if (overlapX.hi - overlapX.lo <= this.tolerance || overlapZ.hi - overlapZ.lo <= this.tolerance)
             return false;
 
-        this.cutFloor(room, floorY, overlapX, overlapZ, this.turnedFootprint(connector));
+        let curve = this.curvedFootprint(connector);
+        this.cutFloor(room, floorY, overlapX, overlapZ, curve ? null : this.turnedFootprint(connector), curve);
         return true;
+    }
+
+    /** A curved flight's outline from above, in the world's (x, z); null for anything else. */
+    private curvedFootprint(el: GardenMesh): Vector2[] | null {
+        let outline = el instanceof GardenStairs ? el.footprint() : null;
+        if (!outline)
+            return null;
+        let world = el.mesh.getWorldMatrix();
+        return outline.map(p => {
+            let at = Vector3.TransformCoordinates(new Vector3(p.x, 0, p.y), world);
+            return new Vector2(at.x, at.z);
+        });
+    }
+
+    /** An outline (x, z) as a solid from `bottom` to `top`. */
+    private prism(outline: Vector2[], bottom: number, top: number): Mesh {
+        // Always the same way round: the other way it comes out inside out, and the cut takes all but the hole.
+        let area = outline.reduce((sum, p, i) => { let q = outline[(i + 1) % outline.length]; return sum + p.x * q.y - q.x * p.y; }, 0);
+        if (area < 0)
+            outline = [...outline].reverse();
+        let mesh = MeshBuilder.ExtrudePolygon("structure-floor-opening-curved", {
+            shape: outline.map(p => new Vector3(p.x, 0, p.y)), depth: top - bottom
+        }, this.getScene(), earcut);
+        mesh.position.y = top;
+        mesh.isVisible = false;
+        return mesh;
     }
 
     /**
@@ -297,7 +332,7 @@ export class GardenStructure extends GardenElement {
     }
 
     private cutFloor(room: GardenRoom, floorY: number, overlapX: Pick<AxisOverlap, "lo" | "hi">, overlapZ: Pick<AxisOverlap, "lo" | "hi">,
-        turned: { width: number, depth: number, x: number, z: number, yaw: number } | null = null) {
+        turned: { width: number, depth: number, x: number, z: number, yaw: number } | null = null, curve: Vector2[] | null = null) {
         let scene = this.getScene();
         let width = overlapX.hi - overlapX.lo;
         let depth = overlapZ.hi - overlapZ.lo;
@@ -319,6 +354,12 @@ export class GardenStructure extends GardenElement {
             own.position = new Vector3(turned.x, floorY, turned.z);
             own.rotation = new Vector3(0, turned.yaw, 0);
             own.isVisible = false;
+            hole = CSG.FromMesh(own).intersect(hole);
+            own.dispose();
+        }
+        if (curve) {
+            // Only where the steps are: the box round a curved flight takes in the floor inside the curve too.
+            let own = this.prism(curve, floorY - room.thickness * 2, floorY + room.thickness * 2);
             hole = CSG.FromMesh(own).intersect(hole);
             own.dispose();
         }
@@ -486,7 +527,8 @@ export class GardenStructure extends GardenElement {
 
         let floorY = this.doorwayBase(curved, aBox.minimumWorld.y, other, bBox.minimumWorld.y);
         for (let at of doorways)
-            this.cutDoorway(curved, other, at, floorY);
+            if (!this.opensOntoDrop(curved, other, at.x, floorY, at.z))
+                this.cutDoorway(curved, other, at, floorY);
         return true;
     }
 
@@ -501,6 +543,40 @@ export class GardenStructure extends GardenElement {
             best = Math.min(best, Math.hypot(p.x - (ax + bx * t), p.z - (az + bz * t)));
         }
         return best;
+    }
+
+    /** This structure's children that aren't rooms or walls: what could stand under a doorway above the floor (stairs). */
+    private connectors: GardenMesh[] = [];
+    /** Floors this much apart (metres), or more, are different storeys: a step or a dais is less. */
+    static readonly STOREY_STEP = 1;
+
+    /**
+     * A doorway between two rooms on different floor levels, at `x`, `z` and `base` high, that would open onto a drop:
+     * nothing in the structure reaches its threshold. An upper gallery beside a tall hall shares a wall with it, and a
+     * room above another its corner of one; neither is a way through, unless stairs come up to it there. A door
+     * wanted there anyway (a bridge outside the structure) is drawn, with `<garden-opening>`.
+     */
+    private opensOntoDrop(a: GardenMesh, b: GardenMesh, x: number, base: number, z: number): boolean {
+        if (!(a instanceof GardenRoom) || !(b instanceof GardenRoom))
+            return false;
+        if (Math.abs((a.position?.y ?? 0) - (b.position?.y ?? 0)) < GardenStructure.STOREY_STEP)
+            return false;
+        return !this.connectors.some(el => {
+            el.mesh.computeWorldMatrix(true);
+            let { minimumWorld: min, maximumWorld: max } = el.mesh.getBoundingInfo().boundingBox;
+            let reach = this.openingWidth;
+            let edge = el instanceof GardenStairs ? el.topEdge() : null;
+            if (edge) {
+                // A curved flight arrives at its top step, not anywhere round its box.
+                let [p, q] = edge.map(e => Vector3.TransformCoordinates(new Vector3(e.x, 0, e.y), el.mesh.getWorldMatrix()));
+                let along = q.subtract(p), length = along.x * along.x + along.z * along.z;
+                let t = length > 0 ? Math.max(0, Math.min(1, ((x - p.x) * along.x + (z - p.z) * along.z) / length)) : 0;
+                return Math.abs(max.y - base) < GardenStructure.STOREY_STEP / 2 &&
+                    Math.hypot(x - p.x - along.x * t, z - p.z - along.z * t) <= reach;
+            }
+            return Math.abs(max.y - base) < GardenStructure.STOREY_STEP / 2 &&
+                x >= min.x - reach && x <= max.x + reach && z >= min.z - reach && z <= max.z + reach;
+        });
     }
 
     private cutDoorway(first: GardenMesh, second: GardenMesh, at: Vector3, floorY: number) {
@@ -571,6 +647,9 @@ export class GardenStructure extends GardenElement {
                 center[axis] = (overlap[axis].lo + overlap[axis].hi) / 2;
             }
         }
+
+        if (this.opensOntoDrop(a, b, center.x, center.y - size.y / 2, center.z))
+            return;
 
         let cutter = MeshBuilder.CreateBox("structure-opening", {
             width: size.x, height: size.y, depth: size.z

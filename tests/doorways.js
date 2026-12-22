@@ -54,6 +54,19 @@ const pair = (dz, a, b) => `
   <garden-structure doorways="except-drawn">${pair(-40, "ed-a", "ed-b")}
     <garden-room id="ed-c" width="10" depth="10" height="4" position="5 0 -30"></garden-room>
   </garden-structure>
+  <garden-structure>
+    <garden-room id="hall" width="10" depth="10" height="9" position="-5 0 160"></garden-room>
+    <garden-room id="gallery" width="10" depth="10" height="4" position="5 4 160"></garden-room>
+  </garden-structure>
+  <garden-structure>
+    <garden-room id="low-poly" type="polygon" points="-5 -5, 5 -5, 5 5, -5 5" height="4" position="-5 0 200"></garden-room>
+    <garden-room id="over" width="10" depth="10" height="4" position="5 4 200"></garden-room>
+  </garden-structure>
+  <garden-structure>
+    <garden-room id="stair-hall" width="10" depth="10" height="9" position="-5 0 240"></garden-room>
+    <garden-room id="stair-gallery" width="10" depth="10" height="4" position="5 4 240"></garden-room>
+    <garden-stairs id="flight" width="3" depth="6" height="4" position="-6.5 0 240" rotation="0 90 0"></garden-stairs>
+  </garden-structure>
   <garden-opening between="#ed-a #ed-b" position="0 0 -37" width="0.6" depth="2" height="3"></garden-opening>
   <garden-opening window between="#ed-b #ed-c" position="8 1.5 -35" width="1" depth="2" height="1"></garden-opening>
 </garden-scene></body></html>` }));
@@ -86,6 +99,19 @@ const pair = (dz, a, b) => `
             return hit?.hit ? +hit.distance.toFixed(2) : null;
         });
         check("doorways=\"except-drawn\": a join with no drawn door (only a window) keeps its doorway", edNorth > 9, String(edNorth));
+        // Rooms on different storeys: a gallery above a tall hall's floor, and a room over the wall of the one below, have
+        // no doorway onto the drop (panel 2026-12-22, Sue and Nadia); stairs that reach the wall still get theirs.
+        const west = (z, y) => page.evaluate(([z, y]) => {
+            const scene = document.querySelector("garden-scene").scene;
+            const V = scene.activeCamera.position.constructor;
+            const Ray = scene.activeCamera.getForwardRay().constructor;
+            const hit = scene.pickWithRay(new Ray(new V(5, y, z), new V(-1, 0, 0), 100), m => m.isVisible && m.isPickable);
+            return hit?.hit ? +hit.distance.toFixed(2) : null;
+        }, [z, y]);
+        const drop = await west(160, 5.2), over = await west(200, 5.2), climbed = await west(240, 6);
+        check("an upper room beside a tall hall: no doorway onto the drop", drop != null && drop < 5.1, String(drop));
+        check("an upper room over a polygon room's wall: no doorway onto the drop", over != null && over < 5.1, String(over));
+        check("stairs reach the upper room: its doorway is cut", climbed > 9, String(climbed));
         // Straight down through each doorway's threshold: a floor, never the ground under it
         // (the cut used to start at the slabs' bottoms and go right through the box's floor).
         const down = (x, z) => page.evaluate(([x, z]) => {
