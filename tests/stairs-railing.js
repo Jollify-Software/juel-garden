@@ -92,7 +92,9 @@ const limit = setTimeout(() => { console.log("FAIL  ran past its time limit"); p
             while (aim <= 1 && n++ < 1200) {
                 const to = mid(aim), dx = to.x - cam.position.x, dz = to.z - cam.position.z, far = Math.hypot(dx, dz);
                 if (far < .2) { aim += .04; continue; }
-                cam.cameraDirection.addInPlace(new V(dx / far * .05, 0, dz / far * .05));
+                // 3 m a second by the clock, as the fall goes: 5 cm at 60 frames. By the frame, one drawn slowly fell more than it walked, and stood at the first step.
+                const pace = Math.min(scene.getEngine().getDeltaTime() * .003, .15);
+                cam.cameraDirection.addInPlace(new V(dx / far * pace, 0, dz / far * pace));
                 await new Promise(r => scene.onAfterRenderObservable.addOnce(r));
             }
             return { up: aim > 1, eyes: +cam.position.y.toFixed(2), frames: n };
