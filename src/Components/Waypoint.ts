@@ -16,6 +16,7 @@ import { StaticConvert } from "../Converters/StaticConvert";
 import { Vector3Convert } from "../Converters/Vector3Convert";
 import { GardenElement } from "../GardenElement";
 import { GardenMesh } from "../GardenMesh";
+import { HtmlQuiz } from "../HtmlQuiz";
 import { HtmlTexture } from "../HtmlTexture";
 import { tween } from "../Utils/tween";
 import { WaypointButtons } from "./WaypointButtons";
@@ -39,7 +40,11 @@ import { WaypointButtons } from "./WaypointButtons";
  * ArrowRight fly to the next stop, PageUp and ArrowLeft to the previous one,
  * which is what presentation clickers send; on by default, `keys="false"`
  * turns it off; keys typed into a form field or editable text, or pressed
- * with Ctrl, Alt or Meta, are left alone).
+ * with Ctrl, Alt or Meta, are left alone), `one-switch` (for people with a single switch,
+ * which sends one key: a press of Space or Enter, short or long, flies to the next stop, and
+ * a quiz in view, which those keys answer, gets a "Next" of its own, see
+ * {@link "HtmlQuiz"!HtmlQuiz}; presses during a flight are taken but do nothing, so a shaky
+ * second press skips no stop; off by default, and not together with a camera that jumps on Space).
  *
  * A stop with a `panorama` attribute (the URL of an equirectangular, 2:1, 360° photo) puts
  * that photo all round the viewer while they stand there: a dome at the sky's distance, behind
@@ -81,6 +86,8 @@ export class GardenWaypoint extends GardenElement {
     @property({ attribute: "highlight-next", converter: (v: string | null) => v !== "false" }) highlightNext: boolean = true;
     /** PageDown/ArrowRight: next stop, PageUp/ArrowLeft: previous (presentation clickers). */
     @property({ converter: (v: string | null) => v !== "false" }) keys: boolean = true;
+    /** Space or Enter: next stop, or a quiz's own "Next" (bare or `"true"`; `"false"` or absent: those keys are left alone). */
+    @property({ attribute: "one-switch", converter: (v: string | null) => v != null && v !== "false" }) oneSwitch: boolean = false;
     /** After the last stop, the first (and before the first, the last); `"false"`: the order has ends. */
     @property({ converter: (v: string | null) => v !== "false" }) loop: boolean = true;
     /** Big Previous and Next buttons on the screen, as a deck's ‹ › (bare or `"true"`; `"false"` or absent: none). */
@@ -129,12 +136,32 @@ export class GardenWaypoint extends GardenElement {
         // On the window, bubbling: a scene in an iframe gets keys while the iframe has focus,
         // and a host page handler that calls preventDefault() first wins.
         window.addEventListener("keydown", this.onKeyDown);
+        window.addEventListener("keydown", this.onSwitch);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener("keydown", this.onKeyDown);
+        window.removeEventListener("keydown", this.onSwitch);
+        if (HtmlQuiz.onward === this.onward) HtmlQuiz.onward = null;
     }
+
+    /** What a quiz's "Next" does, with `one-switch`. */
+    private onward = () => this.next();
+
+    /** With `one-switch`, Space or Enter goes on. A quiz in view has taken its keys already (it listens first, and prevents them). */
+    private onSwitch = (e: KeyboardEvent) => {
+        if (!this.oneSwitch || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (e.key !== " " && e.code !== "Space" && e.key !== "Enter") return;
+        if (!Array.isArray(this.waypoints) || !this.waypoints.length) return;
+        // A button or link that has the focus keeps its own Space and Enter, as a field does.
+        const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement;
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName ?? ""))) return;
+        e.preventDefault();
+        const camera = (<any>this.parentElement)?.camera as Camera | undefined;
+        if (e.repeat || (camera && this.getScene().getAnimatableByTarget(camera))) return;
+        this.next();
+    };
 
     /** next()/previous() from the keys a presentation clicker sends (see `keys`). */
     private onKeyDown = (e: KeyboardEvent) => {
@@ -150,6 +177,8 @@ export class GardenWaypoint extends GardenElement {
     };
 
     async updated() {
+        if (this.oneSwitch) HtmlQuiz.onward = this.onward;
+        else if (HtmlQuiz.onward === this.onward) HtmlQuiz.onward = null;
         if (this.resolving)
             return;
         // A new selector builds; otherwise only an element added back after removal for good

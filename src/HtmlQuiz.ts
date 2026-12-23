@@ -42,6 +42,10 @@ import type { GardenMesh } from "./GardenMesh";
  * and races a show's speaker; and two keys (Space to move, Enter to choose) leave out the user who has one switch.
  * A two-switch user can still step with one key and hold the other.
  *
+ * In a show that one switch moves through (`<garden-waypoint one-switch>`, which sets {@link onward}), the highlight
+ * has one more place after the check button, a "Next" button (`.garden-quiz-next`) added to the quiz at the first key
+ * press: held there, the show goes on, so nobody is kept at a question. Without such a show there is none.
+ *
  * The keys go to the quiz the camera is facing within {@link reach} scene units (a VR stop's card ahead of you), and
  * only then: elsewhere Space and Enter are left alone, as are keys typed in a form field or with Ctrl, Alt or Meta.
  *
@@ -54,6 +58,9 @@ export class HtmlQuiz {
     static reach = 6;
     /** How far off the centre of view (degrees) a quiz's card may be for the keys to work it. */
     static facingDegrees = 50;
+
+    /** Goes on to what's next after a quiz, set by a `<garden-waypoint one-switch>`; null: a quiz has no "Next". */
+    static onward: (() => void) | null = null;
 
     private static quizzes = new Set<HtmlQuiz>();
     private static wired = new WeakMap<HTMLElement, HtmlQuiz>();
@@ -155,12 +162,31 @@ export class HtmlQuiz {
         return this.root.querySelector<HTMLElement>(".garden-quiz-check");
     }
 
-    /** Where a short press moves the highlight: the choices and the check button; once checked, only "Try again". */
+    /** The "Next" button, once a key has been pressed in a show that one switch moves through ({@link onward}). */
+    get nextButton(): HTMLElement | null {
+        return this.root.querySelector<HTMLElement>(".garden-quiz-next");
+    }
+
+    /** Where a short press moves the highlight: the choices, the check button and any "Next"; once checked, not the choices. */
     get stops(): HTMLElement[] {
-        const check = this.checkButton;
-        if (this.checked)
-            return check ? [check] : [];
-        return [...this.choices, ...(check ? [check] : [])];
+        const buttons = [this.checkButton, this.nextButton].filter((el): el is HTMLElement => !!el);
+        return this.checked ? buttons : [...this.choices, ...buttons];
+    }
+
+    /** Adds "Next" beside the check button, or takes it away, as {@link onward} is set or not. */
+    private offerNext() {
+        const next = this.nextButton;
+        if (!HtmlQuiz.onward) {
+            next?.remove();
+            return;
+        }
+        if (next)
+            return;
+        const button = document.createElement("p"), check = this.checkButton;
+        button.className = "garden-quiz-next";
+        button.textContent = "Next";
+        if (check) check.after(button);
+        else this.root.append(button);
     }
 
     private onClick = (e: Event) => {
@@ -169,6 +195,11 @@ export class HtmlQuiz {
         if (check && (target == check || check.contains(target))) {
             this.at = this.stops.indexOf(check);
             this.activate(check);
+            return;
+        }
+        const next = this.nextButton;
+        if (next && (target == next || next.contains(target))) {
+            this.activate(next);
             return;
         }
         const li = target.closest?.("li");
@@ -198,8 +229,15 @@ export class HtmlQuiz {
         this.activate(stops[this.at]);
     }
 
-    /** Chooses a choice, or checks (tries again on a checked quiz). */
+    /** Chooses a choice, or checks (tries again on a checked quiz), or goes on. */
     private activate(stop: HTMLElement) {
+        if (stop == this.nextButton) {
+            // Nothing highlighted when they come back to it.
+            this.at = -1;
+            this.show();
+            HtmlQuiz.onward?.();
+            return;
+        }
         if (stop == this.checkButton) {
             if (this.checked) this.reset();
             else this.check();
@@ -251,18 +289,18 @@ export class HtmlQuiz {
     }
 
     /** The state as classes (and the check button's words), which redraws the card. */
-    private show(right?: boolean) {
+    private show(right = this.checked && this.root.classList.contains("is-right")) {
         const choices = this.choices, stops = this.stops;
         choices.forEach((li, i) => {
             li.classList.toggle("chosen", this.chosen.has(i));
             li.classList.toggle("right", this.checked && this.answer.includes(i));
             li.classList.toggle("wrong", this.checked && this.chosen.has(i) && !this.answer.includes(i));
         });
-        for (const el of [...choices, this.checkButton].filter(Boolean) as HTMLElement[])
+        for (const el of [...choices, this.checkButton, this.nextButton].filter(Boolean) as HTMLElement[])
             el.classList.toggle("at", stops[this.at] == el);
         this.root.classList.toggle("checked", this.checked);
-        this.root.classList.toggle("is-right", this.checked && right === true);
-        this.root.classList.toggle("is-wrong", this.checked && right === false);
+        this.root.classList.toggle("is-right", this.checked && right);
+        this.root.classList.toggle("is-wrong", this.checked && !right);
         const check = this.checkButton;
         if (check) {
             check.dataset.label ??= check.textContent?.trim() || "Check";
@@ -320,6 +358,7 @@ export class HtmlQuiz {
         if (!quiz)
             return;
         e.preventDefault();
+        quiz.offerNext();
         const hold = Number(quiz.root.dataset.hold) > 0 ? Number(quiz.root.dataset.hold) : HtmlQuiz.holdMs;
         const next = { key: e.key, quiz, held: false, timer: undefined as any };
         next.timer = setTimeout(() => {
@@ -355,6 +394,7 @@ export class HtmlQuiz {
 :where(.garden-quiz-choices) > :where(li.right) { background: rgba(42, 157, 143, .85); border-color: #2a9d8f; }
 :where(.garden-quiz-choices) > :where(li.wrong) { background: rgba(231, 111, 81, .85); border-color: #e76f51; }
 :where(.garden-quiz) :where(.garden-quiz-check) { display: inline-block; border: 4px solid rgba(127, 127, 127, .6); border-radius: 14px; padding: .05em .8em; margin: .1em 0; font-weight: bold; }
+:where(.garden-quiz) :where(.garden-quiz-next) { display: inline-block; border: 4px solid rgba(127, 127, 127, .6); border-radius: 14px; padding: .05em .8em; margin: .1em 0 .1em .4em; font-weight: bold; }
 :where(.garden-quiz) :where(.at) { border-color: #ffd166; border-width: 6px; }
 :where(.garden-quiz) :where(.garden-quiz-result):empty { display: none; }
 :where(.garden-quiz) :where(.garden-quiz-why) { display: none; }

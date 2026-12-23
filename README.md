@@ -829,7 +829,9 @@ or tries again. It acts when the time is up, while the key is still down, and th
 single switch answers with press, press, hold, hold. Step-and-hold was chosen over automatic scanning (the highlight
 moving by itself, a press choosing), which punishes slow reactions and races the speaker, and over two keys (one to
 move, one to choose), which leaves out someone with one switch. The keys work the quiz whose card the camera faces
-within 6 scene units (`HtmlQuiz.reach`): a VR stop's card ahead of you. Anywhere else, Space and Enter are left
+within 6 scene units (`HtmlQuiz.reach`): a VR stop's card ahead of you. In a show with `<garden-waypoint one-switch>`
+the highlight has one more place, a "Next" beside Check (`.garden-quiz-next`, added at the first key press), which goes
+on to the next stop. Anywhere else, Space and Enter are left
 alone, as are keys typed in a field or on a focused button, or pressed with Ctrl, Alt or Meta.
 
 The content moves into a hidden `<div class="garden-html-host">` at the top of `<body>` (inside
@@ -846,6 +848,11 @@ With **`fade-others`** on the `<garden-waypoint>`, only the current stop's `look
 selector) is drawn: the others fade out as you set off and are switched off, so they can't be picked.
 Stops in a row that each face back along it (Parterre's automatic path) otherwise show the next card
 up the line through the one you're reading. Opt-in. Test: `node tests/waypoint-fade-others.js`.
+
+With **`one-switch`**, someone whose single switch sends one key (Space or Enter) can go through the whole show: a
+press, short or long, flies to the next stop, and at a quiz, which those keys answer, its "Next" does. A press during a
+flight does nothing, so a shaky second press skips no stop. Opt-in, and not for a camera that jumps on Space. Test:
+`node tests/waypoint-one-switch.js`.
 
 Its stops are resolved once, after the document is parsed: an update that arrives meanwhile (a
 property set by a script while the page is still loading) leaves them to the first, so they are
