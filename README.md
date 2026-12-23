@@ -300,6 +300,11 @@ higher room's floor top: a shallow groove at the threshold, never through the sl
 See [examples/Structures/polygon-room.html](examples/Structures/polygon-room.html);
 `npm run test:polygon` checks it in Chrome.
 
+`<garden-stairs railing="both">` puts a railing up each side of a flight, straight or curved;
+`left` or `right` is that side for someone climbing it, and without the attribute there is
+none. With `collisions` a camera can't walk off a side that has one
+(`node tests/stairs-railing.js` checks it).
+
 A `<garden-structure>` cuts a doorway (`opening-width` wide, 3 m by default) in the
 middle of every wall two of its rooms share. When the doors come from a plan instead
 (several doors in one wall, a wide arch, a wall with none), set `doorways="none"`:
@@ -395,6 +400,10 @@ and walk-throughs with guides and talking exhibits (the plan is
 | `<garden-camera fov-mode>` | Which way the field of view is held, any perspective camera: `vertical` (default, as Babylon), `horizontal`, or `fit` (the screen's narrower side, kept on resize), so a card that fills a landscape view still fits across a portrait phone. Test: `node tests/camera-fov.js` |
 | `<garden-camera type="free" collisions fall="5">` | Falls that many metres a second at any frame rate. The scene's `gravity` is a drop per frame, so on a fast screen it beats a slow walk's smaller step and the camera can't climb stairs. Walking off the edge of the world, it goes back to where it started. Test: `node tests/camera-fall.js`. |
 | `<garden-camera type="free" hint>` | Words on how to move at the bottom of the screen, until the visitor has walked a metre or for 15 seconds: keys with a keyboard, the floor on a touch screen, or `hint="Your own words"`. A page can set `camera.moveHint.visible`. In a page that's only a scene, the camera also takes the focus as it attaches, so the keys work without a click first (not in a frame or an `embedded` scene). Test: `node tests/camera-hint.js`. |
+| `<garden-camera type="free" room-names>` | Shows the name of the room walked into (`<garden-room label="Library">`) at the top of the screen for four seconds; the inner one when a room is inside another. A page can set `camera.roomNamer.visible`. Opt-in. Test: `node tests/camera-visit.js`. |
+| `<garden-camera type="free" visit-menu>` | A Start again button, top left: back to where the visit began (a `<garden-waypoint>` tour's first stop), also `camera.startAgain()`. In a page opened with `?closable` in its address, Close as well, which closes the window; `?closable=back` goes back to the page it was opened from, on the same site. A page can set `camera.visitButtons.visible`. Opt-in. Test: `node tests/camera-visit.js`. |
+| `<garden-camera type="free" visit-menu go-to>` | A Go to… button beside Start again: the scene's named places in order of name, each `<garden-room label="Library">` and anything solid with a `place="Block C"`. It stands the visitor in the room, on clear floor, or in front of the building, facing it, with no flight between; also `camera.places` and `camera.goTo(place)`. Shown once there are two places. Opt-in. Test: `node tests/camera-go-to.js`. |
+| `<garden-camera type="free" run>` | Holding Shift goes three times as fast (`run="2"`: twice). Opt-in, so games keep Shift. Test: `node tests/camera-go-to.js`. |
 | `<garden-camera type="free" collisions jump>` | Space jumps, `jump="1.2"` metres high (bare: 1), for a visitor walking round a venue: it bumps its head on ceilings and lands on what's below; only while standing, never while typing in a form field. Opt-in, so games keep Space. `jump-button` adds a Jump button on the right for a visitor with no Space bar: bare or `true` on a touch screen only, `always` with a mouse too; a page can set `camera.jumpButton.visible`. Test: `node tests/camera-jump.js` |
 | `<garden-camera type="device">` | Turns with the phone or tablet it's on (a phone in a viewer); a free camera on a desktop. `target="x y z"` aims a free or device camera too |
 | `<garden-sky environment>` | A prefiltered `.env`/`.dds` cube as the sky and the light PBR materials (glTF models) reflect; `blur`, `lighting="false"`, `backdrop="false"` (light only: the background is `colour`), `turn` (degrees), `environment-kind` (`prefiltered`, the default for a `.dds`, or `cube`, a plain gamma-space cube). `environment="default"`: Babylon's default environment (backdrop, ground fitted under the models once they load, and light) |
@@ -820,7 +829,9 @@ or tries again. It acts when the time is up, while the key is still down, and th
 single switch answers with press, press, hold, hold. Step-and-hold was chosen over automatic scanning (the highlight
 moving by itself, a press choosing), which punishes slow reactions and races the speaker, and over two keys (one to
 move, one to choose), which leaves out someone with one switch. The keys work the quiz whose card the camera faces
-within 6 scene units (`HtmlQuiz.reach`): a VR stop's card ahead of you. Anywhere else, Space and Enter are left
+within 6 scene units (`HtmlQuiz.reach`): a VR stop's card ahead of you. In a show with `<garden-waypoint one-switch>`
+the highlight has one more place, a "Next" beside Check (`.garden-quiz-next`, added at the first key press), which goes
+on to the next stop. Anywhere else, Space and Enter are left
 alone, as are keys typed in a field or on a focused button, or pressed with Ctrl, Alt or Meta.
 
 The content moves into a hidden `<div class="garden-html-host">` at the top of `<body>` (inside
@@ -837,6 +848,11 @@ With **`fade-others`** on the `<garden-waypoint>`, only the current stop's `look
 selector) is drawn: the others fade out as you set off and are switched off, so they can't be picked.
 Stops in a row that each face back along it (Parterre's automatic path) otherwise show the next card
 up the line through the one you're reading. Opt-in. Test: `node tests/waypoint-fade-others.js`.
+
+With **`one-switch`**, someone whose single switch sends one key (Space or Enter) can go through the whole show: a
+press, short or long, flies to the next stop, and at a quiz, which those keys answer, its "Next" does. A press during a
+flight does nothing, so a shaky second press skips no stop. Opt-in, and not for a camera that jumps on Space. Test:
+`node tests/waypoint-one-switch.js`.
 
 Its stops are resolved once, after the document is parsed: an update that arrives meanwhile (a
 property set by a script while the page is still loading) leaves them to the first, so they are

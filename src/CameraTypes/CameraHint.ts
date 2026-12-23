@@ -21,10 +21,10 @@ export class CameraHint {
     /** The words for a device: keys with a keyboard, the floor on a touch screen, and the walk stick when the
      *  screen's left half is one ({@link "CameraTypes/CameraTouchMove"!CameraTouchMove}): there a drag walks, not looks.
      *  The view stays level, so each says a drag down shows the floor near you (what's close is below the screen). */
-    static words(touch: boolean, jump: boolean, stick = false): string {
+    static words(touch: boolean, jump: boolean, stick = false, run = false): string {
         if (touch && stick) return "Tap the floor to walk, or put a thumb on the left half and push. Drag on the right to look round, and drag down to see the floor near you.";
         if (touch) return "Tap the floor to walk. Drag to look round, and drag down to see the floor near you.";
-        return `Arrow keys or W A S D to walk. Drag to look round, and drag down to see the floor near you.${jump ? " Space to jump." : ""}`;
+        return `Arrow keys or W A S D to walk${run ? ", with Shift to go faster" : ""}. Drag to look round, and drag down to see the floor near you.${jump ? " Space to jump." : ""}`;
     }
 
     readonly element: HTMLDivElement;

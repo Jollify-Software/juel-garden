@@ -1,3 +1,4 @@
+import type { Footprint } from "../../CameraTypes/CameraVisit";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -207,6 +208,18 @@ export class GardenRoom extends GardenMesh {
      * undefined for a plain box room (the box test handles those).
      */
     wallLoop?: Vector3[];
+
+    /** The room's name, for a camera with `room-names` to show as a visitor walks in. */
+    @property() label?: string;
+
+    /** The ground its walls enclose, in its own coordinates ({@link insideFootprint}). */
+    get footprint(): Footprint {
+        if (this.wallLoop && this.wallLoop.length > 2) {
+            let xs = this.wallLoop.map(p => p.x), zs = this.wallLoop.map(p => p.z);
+            return { ring: this.wallLoop, width: Math.max(...xs) - Math.min(...xs), depth: Math.max(...zs) - Math.min(...zs), round: false };
+        }
+        return { width: this.width, depth: this.depth, round: false };
+    }
 
     constructor() {
         super();
