@@ -9,6 +9,8 @@ import { CameraJump } from "../CameraTypes/CameraJump";
 import { CameraFall } from "../CameraTypes/CameraFall";
 import { CameraHint } from "../CameraTypes/CameraHint";
 import { CameraRoomNames, CameraVisitMenu } from "../CameraTypes/CameraVisit";
+import { CameraRun } from "../CameraTypes/CameraRun";
+import { goToPlace, Place, placesIn } from "../CameraTypes/CameraPlaces";
 import { CameraJumpButton } from "../CameraTypes/CameraJumpButton";
 import { CameraTouchMove } from "../CameraTypes/CameraTouchMove";
 import { ThumbPad } from "../Utils/ThumbPad";
@@ -72,7 +74,10 @@ import { GardenScene } from "./Scene";
  *
  * `visit-menu` (a `type="free"` camera): Start again, back to where the visit began ({@link startAgain}), and, in a page opened
  * with `?closable` or `?closable=back` in its address, Close ({@link CameraVisitMenu}). Both opt-in, and not on a camera with
- * a `viewport` or `controls="false"`.
+ * a `viewport` or `controls="false"`. With `go-to` as well, Go to…: a list of the scene's named places, rooms with a `label`
+ * and anything solid with a `place="Block C"` ({@link goTo}).
+ *
+ * `run` (a `type="free"` camera): holding Shift goes that many times faster (bare: 3; {@link CameraRun}).
  *
  * **The keys work from the start.** Babylon reads the keyboard from the canvas, so in a page that's only
  * a scene the camera takes the focus as it attaches. Not in a frame or an `embedded` scene, where the
@@ -362,6 +367,9 @@ export class GardenCamera extends GardenElement {
     /** Start again and Close, for a camera with `visit-menu`; a page can set its `visible`. */
     visitButtons: CameraVisitMenu;
 
+    /** Shift to go faster, for a camera with `run`. */
+    runner: CameraRun;
+
     /** Where the visit began, for {@link startAgain}. */
     private began: { position: Vector3, rotation: Vector3 } | null = null;
     private showHint: (() => void) | null = null;
@@ -375,6 +383,8 @@ export class GardenCamera extends GardenElement {
         this.moveHint?.dispose();
         this.moveHint = null;
         this.showHint = null;
+        this.runner?.dispose();
+        this.runner = null;
         this.roomNamer?.dispose();
         this.roomNamer = null;
         this.visitButtons?.dispose();
@@ -397,6 +407,11 @@ export class GardenCamera extends GardenElement {
             GardenCamera.arrange(this.sceneEl, scene);
     }
 
+    /** Whether `run` is asked for. */
+    private get runs(): boolean {
+        return this.hasAttribute("run") && this.getAttribute("run") != "false";
+    }
+
     /**
      * Back to where the visit began, facing the way it first faced, with the `hint` and the room's name shown again; with a
      * `<garden-waypoint>`, to its first stop. For a `type="free"` camera.
@@ -414,6 +429,18 @@ export class GardenCamera extends GardenElement {
         this.camera.position.copyFrom(this.began.position);
         this.camera.rotation.copyFrom(this.began.rotation);
         this.showHint?.();
+        this.roomNamer?.again();
+    }
+
+    /** The scene's named places, in order of name: what Go to… lists. */
+    get places(): Place[] {
+        return this.camera ? placesIn(this.camera.getScene()) : [];
+    }
+
+    /** Stands the visitor at a named place ({@link places}): in the room, or in front of the building. For a `type="free"` camera. */
+    goTo(place: Place) {
+        if (!(this.camera instanceof FreeCamera)) return;
+        goToPlace(this.camera, this.camera.getScene(), place, this.began?.position ?? this.camera.position);
         this.roomNamer?.again();
     }
 
@@ -508,7 +535,7 @@ export class GardenCamera extends GardenElement {
             let walker = this.camera;
             this.showHint = () => {
                 this.moveHint?.dispose();
-                this.moveHint = new CameraHint(document.body, hint || CameraHint.words(CameraTouchMove.wanted(), !!this.jumper, !!this.touchMove), walker, scene);
+                this.moveHint = new CameraHint(document.body, hint || CameraHint.words(CameraTouchMove.wanted(), !!this.jumper, !!this.touchMove, this.runs), walker, scene);
             };
             this.showHint();
         }
@@ -517,8 +544,18 @@ export class GardenCamera extends GardenElement {
             this.began = { position: this.camera.position.clone(), rotation: this.camera.rotation.clone() };
             if (this.roomNames)
                 this.roomNamer = new CameraRoomNames(document.body, this.camera, scene);
-            if (this.visitMenu)
-                this.visitButtons = new CameraVisitMenu(document.body, () => this.startAgain(), this.camera, scene);
+            if (this.runs) {
+                let times = parseFloat(this.getAttribute("run"));
+                this.runner = new CameraRun(this.camera, times > 0 ? times : undefined);
+            }
+            if (this.visitMenu) {
+                let goTo = this.hasAttribute("go-to") && this.getAttribute("go-to") != "false";
+                let shown: Place[] = [];
+                let menu = this.visitButtons = new CameraVisitMenu(document.body, () => this.startAgain(), this.camera, scene,
+                    goTo ? { all: () => (shown = this.places).map(p => p.name), go: i => this.goTo(shown[i]) } : null);
+                if (goTo)
+                    GardenElement.whenDocumentReady().then(() => scene.whenReadyAsync()).then(() => menu.countPlaces());
+            }
         }
 
         if (target && !point && "setTarget" in this.camera && !("chaseTarget" in this.camera)) {

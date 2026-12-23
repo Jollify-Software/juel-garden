@@ -139,6 +139,7 @@ export function closeFrom(win: Window = window): (() => void) | null {
  * has lost their way or had enough. Start again goes back to where the visit began (a tour's first stop, with a
  * `<garden-waypoint>`); Close is there only when the page has somewhere to close to ({@link closeFrom}). They take the
  * press themselves, so the scene doesn't read it as a tap on the floor. Hidden while another camera is active.
+ * With `<garden-camera go-to>`, Go to… beside them: a list of the scene's named places ({@link placesIn}).
  * See {@link "Components/Camera"!GardenCamera}.
  *
  * @category Camera Types
@@ -149,11 +150,20 @@ export class CameraVisitMenu {
     private wanted = true;
     private observer: Observer<Scene>;
 
-    constructor(host: HTMLElement, startAgain: () => void, private camera: FreeCamera, private scene: Scene) {
+    /** The list of places, while it's open. */
+    private list: HTMLDivElement | null = null;
+    private opener: HTMLButtonElement;
+
+    constructor(host: HTMLElement, startAgain: () => void, private camera: FreeCamera, private scene: Scene, private places: { all(): string[], go(index: number): void } | null = null) {
         let bar = this.element = document.createElement("div");
         bar.className = "garden-visit-menu";
         bar.style.cssText = `position:fixed;left:16px;top:16px;display:flex;gap:8px;z-index:12;`;
         this.add("Start again", "garden-start-again", startAgain);
+        if (places) {
+            this.opener = this.add("Go to…", "garden-go-to", () => this.list ? this.shut(true) : this.open());
+            this.opener.setAttribute("aria-expanded", "false");
+            this.opener.style.display = "none";
+        }
         let close = closeFrom();
         if (close)
             this.add("Close", "garden-close", close);
@@ -161,7 +171,63 @@ export class CameraVisitMenu {
         this.observer = scene.onBeforeRenderObservable.add(() => this.show());
     }
 
-    private add(words: string, name: string, press: () => void) {
+    /** Go to… is there once the scene has two places or more to choose between. */
+    countPlaces() {
+        if (this.opener)
+            this.opener.style.display = this.places.all().length > 1 ? "" : "none";
+    }
+
+    private open() {
+        let list = this.list = document.createElement("div");
+        list.className = "garden-places";
+        list.setAttribute("role", "group");
+        list.setAttribute("aria-label", "Go to");
+        list.style.cssText = `position:absolute;left:0;top:52px;width:max-content;min-width:200px;max-width:min(360px,calc(100vw - 32px));max-height:calc(100vh - 100px);
+            overflow:auto;box-sizing:border-box;padding:6px;border-radius:14px;background:rgba(0,0,0,.82);border:2px solid rgba(255,255,255,.75);`;
+        this.places.all().forEach((name, i) => {
+            let item = document.createElement("button");
+            item.type = "button";
+            item.textContent = name;
+            item.style.cssText = `display:block;width:100%;min-height:44px;padding:8px 14px;margin:0;border:0;border-radius:8px;background:none;color:#fff;
+                font:16px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer;touch-action:manipulation;`;
+            item.addEventListener("pointerenter", () => item.style.background = "rgba(255,255,255,.18)");
+            item.addEventListener("pointerleave", () => item.style.background = "none");
+            item.addEventListener("click", () => { this.shut(false); this.places.go(i); });
+            list.appendChild(item);
+        });
+        // A press or a scroll in the list is the list's own, not the scene's.
+        for (let type of ["pointerdown", "wheel"])
+            list.addEventListener(type, e => e.stopPropagation());
+        this.element.appendChild(list);
+        this.opener.setAttribute("aria-expanded", "true");
+        window.addEventListener("pointerdown", this.away, true);
+        window.addEventListener("keydown", this.escape, true);
+        (list.firstElementChild as HTMLElement)?.focus();
+    }
+
+    /** Shuts the list; `back` puts the focus on its button, and going somewhere gives the keys back to the scene. */
+    private shut(back: boolean) {
+        if (!this.list) return;
+        this.list.remove();
+        this.list = null;
+        this.opener.setAttribute("aria-expanded", "false");
+        window.removeEventListener("pointerdown", this.away, true);
+        window.removeEventListener("keydown", this.escape, true);
+        if (back) this.opener.focus();
+        else this.scene.getEngine().getRenderingCanvas()?.focus({ preventScroll: true });
+    }
+    private away = (e: Event) => {
+        if (!this.element.contains(e.target as Node)) this.shut(false);
+    };
+    /** Escape shuts the list and nothing else (in a presentation it would leave the page as well). */
+    private escape = (e: KeyboardEvent) => {
+        if (e.key != "Escape") return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.shut(true);
+    };
+
+    private add(words: string, name: string, press: () => void): HTMLButtonElement {
         let button = document.createElement("button");
         button.type = "button";
         button.className = name;
@@ -174,6 +240,7 @@ export class CameraVisitMenu {
         button.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); });
         button.addEventListener("click", press);
         this.element.appendChild(button);
+        return button;
     }
 
     /** Shows or hides it, for a page that has views of its own. */
@@ -184,11 +251,14 @@ export class CameraVisitMenu {
 
     private show() {
         let display = this.wanted && this.scene.activeCamera == this.camera ? "flex" : "none";
+        if (display == "none" && this.list)
+            this.shut(false);
         if (this.element.style.display != display)
             this.element.style.display = display;
     }
 
     dispose() {
+        this.shut(false);
         this.scene.onBeforeRenderObservable.remove(this.observer);
         this.element.remove();
     }
