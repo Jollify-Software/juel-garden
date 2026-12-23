@@ -300,6 +300,11 @@ higher room's floor top: a shallow groove at the threshold, never through the sl
 See [examples/Structures/polygon-room.html](examples/Structures/polygon-room.html);
 `npm run test:polygon` checks it in Chrome.
 
+`<garden-stairs railing="both">` puts a railing up each side of a flight, straight or curved;
+`left` or `right` is that side for someone climbing it, and without the attribute there is
+none. With `collisions` a camera can't walk off a side that has one
+(`node tests/stairs-railing.js` checks it).
+
 A `<garden-structure>` cuts a doorway (`opening-width` wide, 3 m by default) in the
 middle of every wall two of its rooms share. When the doors come from a plan instead
 (several doors in one wall, a wide arch, a wall with none), set `doorways="none"`:

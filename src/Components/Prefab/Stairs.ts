@@ -9,6 +9,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Utility } from "../../Utility";
 import { StairsFunctions, StepType } from "../../ShapeFunctions/Stairs";
 import { customElement, property } from "lit/decorators.js";
+import { stairRailing } from "../../ShapeFunctions/StairRailing";
 
 /**
  * A flight of stairs, straight or curved, generated procedurally (see
@@ -20,7 +21,8 @@ import { customElement, property } from "lit/decorators.js";
  * builds a curved staircase instead of a straight one; `depth` is ignored in
  * that case), and for a curved one `inner-radius` (metres from the middle of the
  * curve to the inner end of the steps, 3) and `turn` (`right`, the default, or
- * `left`: which way it bends for someone climbing it).
+ * `left`: which way it bends for someone climbing it). `railing` puts a railing up them: `both` sides, or the `left` or
+ * `right` for someone climbing (none unless asked for); with `collisions` it stops a camera walking off that side.
  *
  * Both start at the middle of the bottom step's front edge and set off towards +z.
  *
@@ -39,6 +41,7 @@ export class GardenStairs extends GardenMesh {
     @property({ type: Number }) curvature: number;
     @property({ type: Number, attribute: "inner-radius" }) innerRadius: number;
     @property({ type: String }) turn: string;
+    @property({ type: String }) railing: string;
 
     constructor() {
         super();
@@ -65,6 +68,41 @@ export class GardenStairs extends GardenMesh {
         }
     }
 
+    /** Every mesh the flight gets has its railing: a doorway cut where the stairs meet a wall gives it a new one. */
+    setMesh(mesh: Mesh) {
+        this.addRailing(mesh);
+        super.setMesh(mesh);
+    }
+
+    /** `railing`: a railing up one side or both, as parts of the flight's own mesh, so it moves and goes with it. */
+    private addRailing(mesh: Mesh) {
+        let which = this.railing?.trim().toLowerCase();
+        let sides = ({ "": [-1, 1], both: [-1, 1], left: [-1], right: [1] } as Record<string, number[]>)[which];
+        if (!sides || !(this.height > 0))
+            return;
+        let { rail, guard } = stairRailing(this.getScene(), this.height, this.stepCount(),
+            sides.map(side => ({ at: (share: number, inset: number) => this.edgeAt(side, share, inset) })));
+        for (let part of [rail, guard]) {
+            part.parent = mesh;
+            (<any>part).element = this;
+        }
+        guard.checkCollisions = this.hasAttribute("collisions");
+    }
+
+    /** How many steps the flight has: none higher than 0.2 m. */
+    private stepCount(): number {
+        return Math.max(Math.ceil(this.height / .2 - 1e-6), 1);
+    }
+
+    /** A point on the left (-1) or right (1) edge of the flight for someone climbing it, in its own space (x, z), `inset` metres in. */
+    private edgeAt(side: number, share: number, inset: number): Vector2 {
+        if (!this.curvature)
+            return new Vector2(side * (this.width / 2 - inset), this.depth * share);
+        // The inner end of the steps is on the side it bends towards.
+        let inner = (side < 0) == this.turnsLeft();
+        return this.onCurve(inner ? this.curveRadius() + inset : this.curveRadius() + this.width - inset, this.curvature * share);
+    }
+
     private curveRadius(): number {
         return this.innerRadius >= 0 ? this.innerRadius : 3;
     }
@@ -85,7 +123,7 @@ export class GardenStairs extends GardenMesh {
         if (!this.curvature)
             return null;
         // The same number of straight pieces as it has steps, so the hole cut for it fits it exactly.
-        let steps = Math.max(Math.ceil(this.height / .2 - 1e-6), 1);
+        let steps = this.stepCount();
         let inner: Vector2[] = [], outer: Vector2[] = [];
         for (let i = 0; i <= steps; i++) {
             let at = this.curvature * i / steps;
