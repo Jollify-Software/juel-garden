@@ -25,7 +25,19 @@ import { PickHit, PickOptions, pickAlong, pickAt } from "../Utils/picking";
 // CORS-mode requests for, even loading a local file from the same folder. Examples are
 // commonly opened straight from disk (no dev server), so only ask for CORS mode when
 // the URL is actually remote; local/relative paths load fine without it.
-Tools.CorsBehavior = (url: string) => (/^https?:\/\//i.test(String(url)) ? "anonymous" : null);
+//
+// In a sandboxed frame with no origin of its own (`self.origin` is "null"), the page's own pictures count as another
+// site's, and WebGL draws those black unless they were asked for in CORS mode: so there a relative path is too. (The
+// site has to allow it, with an Access-Control-Allow-Origin header.) A page from disk has no origin either, and is left
+// alone, as it isn't http.
+Tools.CorsBehavior = (url: string) => {
+    let address = String(url);
+    if (/^https?:\/\//i.test(address))
+        return "anonymous";
+    if (self.origin != "null" || /^[a-z][a-z\d+.-]*:/i.test(address))
+        return null;
+    return /^https?:/i.test(document.baseURI) ? "anonymous" : null;
+};
 
 /**
  * The root element of a Juel Garden scene -- creates the Babylon `Engine`,

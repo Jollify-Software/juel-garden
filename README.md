@@ -622,6 +622,9 @@ Draco/meshopt decoders are copied next to it. In a sandboxed frame with no origi
 of its own (`self.origin` is `"null"`, as the Jollify editor's preview is), the
 Draco `.wasm` can't be fetched from another origin without CORS, so there Draco
 uses its plain-JavaScript decoder from the same folder (`test:draco-opaque-origin`).
+Pictures with relative addresses are asked for in CORS mode there, as WebGL draws them black
+otherwise: the site they come from has to send `Access-Control-Allow-Origin`, or they
+don't load at all (`test:texture-opaque-origin`).
 
 In an app with a bundler, install the package (a git dependency works:
 `npm install github:Jollify-Software/juel-garden`; `prepare` builds it) and
