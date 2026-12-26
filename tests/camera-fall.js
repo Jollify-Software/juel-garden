@@ -38,6 +38,31 @@ run(scene(5), async ({ page, check, open }) => {
     }
     await page.keyboard.up("w");
 
+    // Halfway up, nothing pressed: a visitor who stops to look stays there, and can still walk on down.
+    for (const fps of [30, 60, 144]) {
+        const rest = await page.evaluate(fps => new Promise(resolve => {
+            const cam = document.getElementById("cam").camera, s = cam.getScene(), engine = s.getEngine();
+            engine.getDeltaTime = () => 1000 / fps;
+            engine.getFps = () => fps;
+            cam.cameraDirection.set(0, 0, 0);
+            cam.position.set(0, 4.2, -0.75);
+            let n = 0, from = null;
+            const o = s.onBeforeRenderObservable.add(() => {
+                if (++n == fps) from = cam.position.clone();
+                if (n == fps * 4) { s.onBeforeRenderObservable.remove(o); resolve({ from: from.asArray().map(v => +v.toFixed(2)), moved: +from.subtract(cam.position).length().toFixed(3) }); }
+            });
+        }), fps);
+        check(`standing still on the stairs at ${fps} fps: it stays there`, rest.from[1] > 2.4 && rest.moved < 0.02, JSON.stringify(rest));
+    }
+    await page.keyboard.down("s");
+    const down = await page.evaluate(() => new Promise(resolve => {
+        const cam = document.getElementById("cam").camera, s = cam.getScene();
+        let n = 0;
+        const o = s.onBeforeRenderObservable.add(() => { if (++n == 500) { s.onBeforeRenderObservable.remove(o); resolve([+cam.position.y.toFixed(2), +cam.position.z.toFixed(2)]); } });
+    }));
+    await page.keyboard.up("s");
+    check("...and walks back down to the floor", down[0] < 1.8 && down[1] > 1, JSON.stringify(down));
+
     // Coming down: off the top of a drop, at about the rate asked for, whatever the frame rate.
     for (const fps of [30, 144]) {
         const rate = await page.evaluate(fps => new Promise(resolve => {
