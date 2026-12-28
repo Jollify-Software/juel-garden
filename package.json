@@ -133,6 +133,7 @@
     "test:particles-gpu": "node tests/particles-gpu.js",
     "test:trail": "node tests/trail.js",
     "test:lod": "node tests/lod.js",
+    "test:water-shape": "node tests/water-shape.js",
     "test:water-material": "node tests/water-material.js",
     "test:bone": "node tests/bone.js",
     "test:god-rays": "node tests/god-rays.js",
