@@ -99,8 +99,8 @@ export class GardenClip extends GardenElement {
             let source = this.group || !model.fromRanges ? this.pick(own) : null;
             if (source)
                 group = AnimationGroup.ClipFrames(source, this.from, this.to, name);
-            else if (model.skeleton)
-                group = skeletonClip(name, model.skeleton, this.from, this.to);
+            else if (model.loadedSkeleton)
+                group = skeletonClip(name, model.loadedSkeleton, this.from, this.to);
             else
                 console.warn(`<garden-clip name="${name}">: the model has no animation to cut it from.`);
         } else {

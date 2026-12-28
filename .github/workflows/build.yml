@@ -7,9 +7,9 @@ on:
     branches: [ master ]
   workflow_dispatch:
 
-# The unit tests (tests/unit, no browser) block a merge. The browser tests run in a second
-# job under SwiftShader (software WebGL: the runner has no GPU) and don't block yet: a few
-# GPU-heavy tests, like test:physics, are only proved on a real GPU, locally.
+# The unit tests (tests/unit, no browser), and in a second job the browser tests, drawn in software
+# (SwiftShader: the runner has no GPU). Frames are slow there, so a test waits for the scene
+# (tests/harness.js `sceneTime`), not the clock. A test that fails turns the run red.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -41,9 +41,13 @@ jobs:
   # jollify-packaging beside that (Parterre.Cli references it), and .NET. Both are private: the PARTERRE_TOKEN
   # secret is a fine-grained token with read access to Jollify-Software/parterre and jollify-packaging. Without
   # it those tests are skipped (tests/run-all.js says so), not failed.
+  # In two halves, side by side: the whole takes 20 minutes.
   browser-tests:
     runs-on: ubuntu-latest
-    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
     env:
       HAS_PARTERRE_TOKEN: ${{ secrets.PARTERRE_TOKEN != '' }}
     defaults:
@@ -99,4 +103,4 @@ jobs:
       - name: Browser tests (SwiftShader)
         env:
           CHROME_PATH: /usr/bin/google-chrome
-        run: node tests/run-all.js --browser --gpu=swiftshader --timeout=300
+        run: node tests/run-all.js --browser --gpu=swiftshader --timeout=300 --part=${{ matrix.part }}

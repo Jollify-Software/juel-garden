@@ -282,7 +282,8 @@ run(`
     const sky = await page.evaluate(async () => {
         const wide = (colour) => { const c = document.createElement("canvas"); c.width = 64; c.height = 32; const x = c.getContext("2d"); x.fillStyle = colour; x.fillRect(0, 0, 64, 32); return c.toDataURL("image/png"); };
         const sceneEl = document.querySelector("garden-scene"), scene = sceneEl.scene;
-        const step = () => new Promise(r => setTimeout(r, 150));
+        // The scene's own time, not the clock's: it runs behind on a machine that draws in software.
+        const step = (ms = 150) => new Promise(r => { let left = ms; const o = scene.onAfterRenderObservable.add(() => { if ((left -= Math.min(scene.getEngine().getDeltaTime(), 50)) <= 0) { scene.onAfterRenderObservable.remove(o); r(); } }); });
         const add = (attrs) => { const el = document.createElement("garden-sky"); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); sceneEl.appendChild(el); return el; };
         const one = add({ id: "sky1", panorama: wide("#556"), tint: "#808090" });
         await step();
@@ -314,7 +315,7 @@ run(`
         const timed = add({ id: "sky3", panorama: wide("#556"), "panorama-to": wide("#d96"), duration: "0.4" });
         await step();
         const during = timed.panoramaSky.blend;
-        await new Promise(r => setTimeout(r, 600));
+        await step(600);
         const after = timed.panoramaSky.blend;
         timed.panoramaSky.dispose();
         // Removing the element takes both domes with it.

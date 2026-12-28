@@ -25,7 +25,7 @@ run(`
   <garden-mesh-model id="b" src="/examples/assets/characters/Mannequin.glb" play="Idle_Loop" position="1 0 0">
     <garden-ragdoll id="rb">${bones}</garden-ragdoll>
   </garden-mesh-model>
-</garden-scene>`, async ({ page, check }) => {
+</garden-scene>`, async ({ page, check, sceneTime }) => {
     await page.waitForFunction(() => document.getElementById("ra").ragdoll && document.getElementById("rb").ragdoll, null, { timeout: 30000 });
     await page.waitForTimeout(500);
     const head = (id, bone = "Head") => page.evaluate(([id, bone]) => {
@@ -46,7 +46,7 @@ run(`
         document.querySelector("garden-scene").addEventListener("garden-ragdoll", e => window.__limp.push(e.target.id));
         document.getElementById("ra").setAttribute("limp", "");
     });
-    await page.waitForTimeout(2500);
+    await sceneTime(2500);
     const fallen = await head("ra"), other = await head("rb");
     const ev = await page.evaluate(() => ({ limp: window.__limp, isLimp: document.getElementById("ra").isLimp }));
     check("limp makes it fall to the floor (and not through it)", fallen[1] < 0.6 && fallen[1] > -0.05, JSON.stringify(fallen));
@@ -61,7 +61,7 @@ run(`
     await page.evaluate(() => document.getElementById("rb").limp());
     await page.waitForTimeout(100);
     await page.evaluate(() => document.getElementById("rb").impulse("0 0 400", "pelvis"));
-    await page.waitForTimeout(1500);
+    await sceneTime(1500);
     const thrown = await head("rb", "pelvis");
     check("impulse() throws it", thrown[2] > 0.5, JSON.stringify(thrown));
 

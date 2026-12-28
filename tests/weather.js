@@ -19,7 +19,7 @@ run(`
   <garden-lightning id="bolt" intensity="4" thunder-delay="0.2 0.2">
     <garden-sound id="thunder" url="/examples/assets/thunder.wav"></garden-sound>
   </garden-lightning>
-</garden-scene>`, async ({ page, check, frames, open }) => {
+</garden-scene>`, async ({ page, check, frames, sceneTime, open }) => {
     await page.waitForFunction(() => ["rain", "snow", "sand", "devil"].every(id => document.getElementById(id).particleSystem));
     await page.waitForFunction(() => document.getElementById("thunder").sound);
     await page.mouse.click(500, 350); // unlock audio
@@ -58,12 +58,17 @@ run(`
     await page.evaluate(() => document.querySelector("garden-scene").fogDensity = 0.03);
     await page.waitForTimeout(100);
     check("fog attributes are live", (await sky()).density == 0.03);
+    await page.evaluate(() => {
+        const s = document.querySelector("garden-scene").scene;
+        window.eased = [];
+        s.onAfterRenderObservable.add(() => eased.push({ density: s.fogDensity, fog: s.fogColor.toHexString(), clear: s.clearColor.toHexString().slice(0, 7) }));
+    });
     await page.evaluate(() => { window.fogged = document.querySelector("garden-scene").fogTo({ density: 0.1, colour: "#0000ff" }, 1); document.getElementById("sky").fadeTo("#000000", 1); });
-    await page.waitForTimeout(500);
-    s = await sky();
-    check("fogTo() eases the fog (its own colour, not the sky's)", s.density > 0.04 && s.density < 0.09 && s.fog.startsWith("#") && s.fog != s.clear, JSON.stringify(s));
     await page.evaluate(() => window.fogged);
-    await page.waitForTimeout(600);
+    // Part of the way there: a few frames at least, each further on than the last.
+    const eased = await page.evaluate(() => window.eased.filter(e => e.density > 0.04 && e.density < 0.09));
+    check("fogTo() eases the fog (its own colour, not the sky's)", eased.length > 2 && eased.every((e, i) => e.fog != e.clear && (i == 0 || e.density > eased[i - 1].density)), `${eased.length} frames, ${JSON.stringify(eased[0])}`);
+    await sceneTime(600);
     s = await sky();
     check("…to its target; the sky fades with fadeTo()", s.density == 0.1 && s.fog == "#0000FF" && s.clear == "#000000", JSON.stringify(s));
 
@@ -71,15 +76,22 @@ run(`
     const bolt = await page.evaluate(() => new Promise(resolve => {
         const b = document.getElementById("bolt"), s = document.querySelector("garden-scene").scene, thunder = document.getElementById("thunder");
         const out = { event: false, peak: 0, sky: 0, thunder: false };
+        let ran = 0;
         b.addEventListener("garden-lightning", () => out.event = true, { once: true });
         const o = s.onAfterRenderObservable.add(() => {
+            ran += Math.min(s.getEngine().getDeltaTime(), 50);
             const flash = s.lights.find(l => l.name == "bolt");
             out.peak = Math.max(out.peak, flash.intensity);
             out.sky = Math.max(out.sky, s.clearColor.b);
+            // Over in 1.2 s of the scene's own time.
+            if (ran < 1200) return;
+            s.onAfterRenderObservable.remove(o);
+            out.after = flash.intensity;
+            out.skyAfter = s.clearColor.toHexString().slice(0, 7);
+            resolve(out);
         });
         b.strike();
         setTimeout(() => { out.thunder = thunder.playing; }, 450);
-        setTimeout(() => { s.onAfterRenderObservable.remove(o); out.after = s.lights.find(l => l.name == "bolt").intensity; out.skyAfter = s.clearColor.toHexString().slice(0, 7); resolve(out); }, 1200);
     }));
     check("strike() flashes the scene and the sky, then goes dark again", bolt.event && bolt.peak > 2 && bolt.sky > 0.3 && bolt.after == 0 && bolt.skyAfter == "#000000", JSON.stringify(bolt));
     check("…and the thunder plays after thunder-delay", bolt.thunder, JSON.stringify(bolt));
@@ -93,7 +105,8 @@ run(`
   <garden-lightning id="random" interval="0.3 0.5"></garden-lightning>
 </garden-scene>`);
     await page.evaluate(() => { window.strikes = 0; document.getElementById("random").addEventListener("garden-lightning", () => strikes++); });
-    await page.waitForTimeout(1500);
+    await sceneTime(1500);
+    await page.waitForFunction(() => strikes >= 2, null, { timeout: 15000 }).catch(() => { });
     const anim = await page.evaluate(() => ({ density: document.querySelector("garden-scene").scene.fogDensity, strikes }));
     check("<garden-animation property=\"fogDensity\"> in the scene animates the fog", Math.abs(anim.density - 0.2) < 1e-6, JSON.stringify(anim));
     check("interval strikes at random", anim.strikes >= 2, JSON.stringify(anim));
