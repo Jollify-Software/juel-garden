@@ -652,8 +652,9 @@ own Chrome, and several at once run a small PC out of memory), with a time limit
 `--browser` only the browser tests; words pick tests by name (`node tests/run-all.js waypoint`);
 `--list` says what would run. `--gpu=swiftshader` draws WebGL in software, for a machine with no
 GPU (CI); `tests/gpu.js` holds the Chrome switches every browser test uses. CI runs the
-type-check, both builds and the unit tests, and the browser tests under SwiftShader as a job that
-doesn't block yet.
+type-check, both builds and the unit tests, and the browser tests under SwiftShader in two halves
+(`--part=1/2` and `--part=2/2`). Frames are slow there: wait with the harness's `sceneTime(ms)`, the
+scene's own time, not `page.waitForTimeout`.
 
 # Related projects
 

@@ -47,6 +47,7 @@
     "copy-decoders": "node -e \"require('fs').cpSync('vendor/decoders','dist/decoders',{recursive:true,filter:f=>!f.endsWith('.md')})\"",
     "test:turned-cuts": "node tests/turned-cuts.js",
     "test:polygon": "node tests/polygon.js",
+    "test:slow-frames": "node tests/slow-frames.js",
     "test:polygon-winding": "node tests/polygon-winding.js",
     "test:word-art": "node tests/word-art.js",
     "test:picture": "node tests/picture.js",

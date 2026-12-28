@@ -9,6 +9,7 @@
 //   node tests/run-all.js --browser          only the browser tests
 //   node tests/run-all.js --list             say what would run, run nothing
 //   node tests/run-all.js --timeout=180      seconds each test may take (default 120)
+//   node tests/run-all.js --part=1/2         every second test, from the first (2/2: the others), to share them out
 //   node tests/run-all.js --gpu=swiftshader  software WebGL, for a machine with no GPU (tests/gpu.js)
 //
 // CHROME_PATH picks the Chrome to use, as for each test on its own (tests/harness.js).
@@ -48,6 +49,13 @@ if (!flag("--unit"))
     for (const f of fs.readdirSync(HERE).filter(f => f.endsWith(".js") && !NOT_TESTS.has(f)).sort())
         if (matches(f.replace(/\.js$/, "")))
             tests.push({ name: f.replace(/\.js$/, ""), file: path.join(HERE, f) });
+
+const part = /^(\d+)\/(\d+)$/.exec(option("--part", "1/1"));
+if (!part || +part[1] < 1 || +part[1] > +part[2]) {
+    console.error("--part is which share of the tests, such as --part=1/2.");
+    process.exit(2);
+}
+tests.splice(0, tests.length, ...tests.filter((_, i) => i % +part[2] == +part[1] - 1));
 
 if (flag("--list")) {
     for (const t of tests) console.log(t.name);

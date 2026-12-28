@@ -4,6 +4,7 @@
 const { run } = require("./harness");
 
 run(`
+<script>window.__forces = []; document.addEventListener("garden-force", e => __forces.push(e.target.id + ":" + e.detail.type));</script>
 <garden-scene>
   <garden-physics></garden-physics>
   <garden-camera type="arc" position="0 20 -60"></garden-camera>
@@ -22,19 +23,16 @@ run(`
 
   <garden-box id="spun" physics size="1" position="-25 0.5 -3"></garden-box>
   <garden-force id="whirl" type="vortex" position="-25 0 0" radius="8" strength="40" height="10"></garden-force>
-</garden-scene>`, async ({ page, check }) => {
+</garden-scene>`, async ({ page, check, frames, sceneTime }) => {
     await page.waitForFunction(() => [...document.querySelectorAll("garden-box")].every(b => b.physicsAggregate), null, { timeout: 20000 });
-    await page.evaluate(() => {
-        window.__forces = [];
-        document.querySelector("garden-scene").addEventListener("garden-force", e => window.__forces.push(e.target.id + ":" + e.detail.type));
-    });
     // event="load" with a delay: the updraft comes on by itself, and goes off after its duration.
     await page.waitForFunction(() => document.getElementById("lift").active, null, { timeout: 5000 });
     const shown = await page.evaluate(() => document.querySelector("garden-scene").scene.meshes.filter(m => m.name == "force").length);
     check("event=\"load\" sets a field off by itself, and show draws where it reaches", shown == 1, String(shown));
 
     await page.evaluate(() => { blast.fire(); pull.fire(); whirl.fire(); });
-    await page.waitForTimeout(1000);
+    // A field pushes once a frame, so what it does is counted in frames.
+    await frames(60);
     const s = await page.evaluate(() => {
         const p = id => document.getElementById(id).mesh.getAbsolutePosition();
         const v = id => document.getElementById(id).physicsAggregate.body.getLinearVelocity();
@@ -52,7 +50,7 @@ run(`
     check("a vortex moves a body round its axis", Math.abs(s.spunAt[0] + 25) > 0.3, JSON.stringify(s));
     check("each fires garden-force", ["lift:updraft", "blast:explosion", "pull:gravity", "whirl:vortex"].every(f => s.forces.includes(f)), JSON.stringify(s.forces));
 
-    await page.waitForTimeout(1200);
+    await sceneTime(1200);
     const after = await page.evaluate(() => ({ lift: lift.active, pull: pull.active, meshes: document.querySelector("garden-scene").scene.meshes.filter(m => m.name == "force").length }));
     check("a field goes off after its duration (and its show with it); one without stays on", !after.lift && after.pull && after.meshes == 0, JSON.stringify(after));
     await page.evaluate(() => { pull.stop(); whirl.stop(); });

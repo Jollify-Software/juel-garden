@@ -154,4 +154,20 @@ run(`
     await page.waitForTimeout(3000);
     const after = await page.evaluate(() => [...document.querySelectorAll(".kid")].map(k => +k.mesh.position.z.toFixed(1)));
     check("end() lets them follow again", after.every(z => z > 6), JSON.stringify(after));
+
+    // `skeleton` comes with the model's mesh, not before it: a page that waits for one uses both. A clip from
+    // another file keeps the model being made for a while after its own file has loaded.
+    const early = await page.evaluate(() => new Promise(resolve => {
+        const model = document.createElement("garden-mesh-model"), src = "/examples/assets/characters/Mannequin.glb";
+        model.setAttribute("src", src);
+        model.setAttribute("loading-screen", "false");
+        model.innerHTML = `<garden-clip name="again" src="${src}" group="Walk_Loop"></garden-clip>`;
+        let alone = 0;
+        const look = setInterval(() => {
+            if (model.skeleton && !model.mesh) alone++;
+            if (model.skeleton && model.mesh) { clearInterval(look); resolve(alone); }
+        }, 1);
+        document.querySelector("garden-scene").appendChild(model);
+    }));
+    check("a model's skeleton is there no sooner than its mesh", early == 0, `${early} times without`);
 });

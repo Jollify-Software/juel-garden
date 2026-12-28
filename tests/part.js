@@ -19,7 +19,7 @@ run(`
   </garden-mesh-model>
   <garden-joint id="hinge" type="hinge" between="#base #lid" pivot-a="0 0.5 0" pivot-b="0 0 0"></garden-joint>
   <garden-capsule id="p" height="1.8" radius="0.4" position="0 0.9 0" walk walk-jump="1.5" walk-gravity="0 -18 0"></garden-capsule>
-</garden-scene>`, async ({ page, check, frames }) => {
+</garden-scene>`, async ({ page, check, frames, sceneTime }) => {
     await page.waitForFunction(() => ["base", "lid"].every(id => document.getElementById(id).physicsAggregate)
         && document.getElementById("p").walker?.controller, null, { timeout: 20000 });
     await frames(10);
@@ -70,19 +70,20 @@ run(`
     let top = start;
     let inAir = false;
     for (let i = 0; i < 25; i++) {
-        await page.waitForTimeout(40);
+        await sceneTime(40);
         top = Math.max(top, await y());
         inAir ||= await page.evaluate(() => document.getElementById("p").walker.inAir);
     }
-    await page.waitForTimeout(1200); // landed, Space still held
+    await sceneTime(1200); // landed, Space still held
     const held = await page.evaluate(() => __jumps.slice());
     await page.keyboard.up("Space");
     check("Space jumps about walk-jump high (1.5 m)", top - start > 1.2 && top - start < 1.8, `rose ${(top - start).toFixed(2)} m`);
     check("walker.inAir while up", inAir, String(inAir));
     check("garden-jump then garden-land, and a held Space doesn't jump again", JSON.stringify(held) == JSON.stringify(["jump 1.5", "land"]), JSON.stringify(held));
+    // From where it stands now, which is a little higher than before its first jump.
+    const base2 = await y();
     await page.evaluate(() => document.getElementById("p").walker.jump(0.5));
-    let top2 = await y();
-    for (let i = 0; i < 20; i++) { await page.waitForTimeout(40); top2 = Math.max(top2, await y()); }
-    const base2 = start;
+    let top2 = base2;
+    for (let i = 0; i < 20; i++) { await sceneTime(40); top2 = Math.max(top2, await y()); }
     check("walker.jump(height) from code", top2 - base2 > 0.3 && top2 - base2 < 0.7, `rose ${(top2 - base2).toFixed(2)} m`);
 });
