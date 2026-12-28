@@ -9,11 +9,14 @@ import { MirrorTexture } from "@babylonjs/core/Materials/Textures/mirrorTexture"
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Observer } from "@babylonjs/core/Misc/observable";
 import { Scene } from "@babylonjs/core/scene";
+import earcut from "earcut";
 
 /** How {@link StillWater} looks. */
 export interface StillWaterOptions {
     position: Vector3;
     radius: number;
+    /** The pool's own outline round `position` (x and z in metres), either way round, instead of a circle: `radius` is then not used. */
+    shape?: { x: number; z: number }[];
     /** The water's own colour (dark, so the sky's light doesn't wash it out). Default `#0b1724`. */
     colour?: string;
     /** How strong the ripples are (0 flat … 1). Default 0.25. */
@@ -23,7 +26,7 @@ export interface StillWaterOptions {
 }
 
 /**
- * A still pool or lake: a dark disc with slow ripples (a normal map drawn in code) and a soft
+ * A still pool or lake: a dark disc (or any `shape`) with slow ripples (a normal map drawn in code) and a soft
  * sheen. `reflect()` turns its mirror on (everything in the scene then, or `only` those meshes
  * you give; never the ground under it unless you list it), so a big scene pays for the mirror
  * only once the water comes into view.
@@ -44,9 +47,18 @@ export class StillWater {
     private observer: Observer<Scene>;
 
     constructor(private scene: Scene, private options: StillWaterOptions) {
-        let r = options.radius;
-        this.mesh = MeshBuilder.CreateDisc("water", { radius: r, tessellation: 64 }, scene);
-        this.mesh.rotation.x = Math.PI / 2;
+        let r = options.radius, shape = options.shape?.length > 2 ? options.shape : null;
+        // How many times the ripples repeat across and along: a wave is the same size on any pool.
+        let across = r / 2.5, along = across;
+        if (shape) {
+            let xs = shape.map(p => p.x), zs = shape.map(p => p.z);
+            across = (Math.max(...xs) - Math.min(...xs)) / 5;
+            along = (Math.max(...zs) - Math.min(...zs)) / 5;
+            this.mesh = MeshBuilder.CreatePolygon("water", { shape: shape.map(p => new Vector3(p.x, 0, p.z)) }, scene, earcut);
+        } else {
+            this.mesh = MeshBuilder.CreateDisc("water", { radius: r, tessellation: 64 }, scene);
+            this.mesh.rotation.x = Math.PI / 2;
+        }
         this.mesh.position.copyFrom(options.position);
         this.mesh.isPickable = false;
         let m = this.material = new StandardMaterial("water-m", scene);
@@ -58,7 +70,8 @@ export class StillWater {
         m.alpha = 0.95;
         m.maxSimultaneousLights = 8;
         this.ripples = new Texture(rippleNormals(), scene);
-        this.ripples.uScale = this.ripples.vScale = r / 2.5;
+        this.ripples.uScale = across;
+        this.ripples.vScale = along;
         m.bumpTexture = this.ripples;
         m.bumpTexture.level = options.ripples ?? 0.25;
         this.mesh.material = m;
