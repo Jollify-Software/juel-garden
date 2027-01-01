@@ -61,7 +61,7 @@ export function precompile(scene: Scene, options: PrecompileOptions = {}): Preco
     let all = scene.meshes.filter(drawn);
     let firstMeshes = all.filter(m => options.first?.(m) ?? true);
     let counts = { first: firstMeshes.length, rest: all.length - firstMeshes.length };
-    let first = compile(firstMeshes).then(() => { });
+    let first = compile(firstMeshes).then(() => drawable(firstMeshes, instanced));
     let rest = first.then(async () => {
         await compile(all.filter(m => !firstMeshes.includes(m)));
         // Anything made since (a model that loaded during the first stage).
@@ -69,6 +69,18 @@ export function precompile(scene: Scene, options: PrecompileOptions = {}): Preco
         await scene.whenReadyAsync();
     });
     return { first, all: rest, counts };
+}
+
+/**
+ * Resolves when every mesh would draw if the next frame came now. A compiled shader isn't always enough: the first PBR
+ * material's lookup texture is loaded, then converted, and is briefly not ready again in between. A shader that failed
+ * to compile, or anything not ready in 5 seconds, isn't waited for: it would hold a title screen up for good.
+ */
+async function drawable(meshes: AbstractMesh[], instanced: (m: AbstractMesh) => boolean): Promise<void> {
+    let until = performance.now() + 5000;
+    let failed = (m: AbstractMesh) => m.subMeshes?.some(s => !!s.effect?.getCompilationError() && s.effect.allFallbacksProcessed());
+    while (performance.now() < until && meshes.some(m => !m.isDisposed() && !failed(m) && !(<Mesh>m).isReady(true, instanced(m))))
+        await new Promise(resolve => setTimeout(resolve, 16));
 }
 
 /** How many shader variants the engine has compiled so far (see {@link precompile}). */

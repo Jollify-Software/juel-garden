@@ -23,6 +23,9 @@ export function elementOfBody(body: PhysicsBody): GardenElement {
     return (<any>body?.transformNode)?.element ?? null;
 }
 
+/** The longest physics step taken, in seconds: a longer frame is split. Just over a 60th, so 60 frames a second takes one step each. */
+export const LongestStep = 0.02;
+
 /** What {@link GardenPhysics.raycast} hit. */
 export interface RaycastHit {
     /** The element whose body was hit. */
@@ -51,7 +54,8 @@ export interface RaycastHit {
  *   zero gravity (space, a ball floating inside a cube). Not the scene's own
  *   `gravity`, which only drives camera collisions.
  * - `timestep` -- seconds per physics step. Unset steps by each frame's real
- *   delta; set (e.g. `"0.0166"`) for a fixed, repeatable step.
+ *   delta, a long frame in several short steps (see {@link LongestStep}); set
+ *   (e.g. `"0.0166"`) for one fixed, repeatable step a frame.
  * - `rest-speed` -- the speed (units/s, and rad/s for spin) under which a
  *   dynamic body counts as stopped, default `0.05`. See `garden-rest` below.
  * - `rest-time` -- how long (seconds of physics time) every body must stay
@@ -208,6 +212,7 @@ export class GardenPhysics extends GardenElement {
         this.plugin = new HavokPlugin(this.timestep == null, havok);
         scene.enablePhysics(this.gravity ?? new Vector3(0, -9.81, 0), this.plugin);
         this.applySettings();
+        this.shortenSteps(scene);
 
         this.plugin.onTriggerCollisionObservable.add(ev => {
             let name = ev.type == PhysicsEventType.TRIGGER_ENTERED ? "garden-trigger-enter"
@@ -226,6 +231,23 @@ export class GardenPhysics extends GardenElement {
 
         this._resolveReady(this.plugin);
         this.endBuild();
+    }
+
+    /**
+     * Takes a long frame in several short steps. One long step among short ones (a busy phone or headset) makes
+     * Havok's joints and contacts overshoot: a ragdoll was flung 40 m, a still stack of boxes leaned 18 degrees. The
+     * observables still fire once a frame. Not with `timestep`, nor for a page that sets Babylon's own sub-step.
+     */
+    private shortenSteps(scene: Scene) {
+        let engine = scene.getPhysicsEngine() as unknown as { _step(delta: number): void, getSubTimeStep(): number };
+        let step = engine._step.bind(engine);
+        engine._step = delta => {
+            // Babylon takes at most 0.1 s a frame.
+            let whole = Math.min(delta, 0.1);
+            let count = this.timestep != null || engine.getSubTimeStep() > 0 ? 1 : Math.max(1, Math.ceil(whole / LongestStep - 1e-6));
+            // (A `garden-collide` listener may have removed the scene part way through.)
+            for (let i = 0; i < count && (i == 0 || !scene.isDisposed); i++) step(whole / count);
+        };
     }
 
     /** `debug`: a wireframe on every body, checked twice a second for new ones. */

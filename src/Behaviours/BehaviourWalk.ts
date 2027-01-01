@@ -221,7 +221,11 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
     if (physicsEl && mesh && !el.hasAttribute("physics")) {
         let down = new Vector3(0, -1, 0);
         let controller: PhysicsCharacterController;
-        let jumpHeld = false, jumpedAt = -Infinity;
+        let jumpHeld = false;
+        /** Seconds the walker has moved on since its jump (not the clock's: one slow frame would be over a landing's wait). */
+        let sinceJump = Infinity;
+        /** …and since it landed: it can touch down a little high, and sink the rest. That isn't another fall and landing. */
+        let sinceLand = Infinity;
         let wasEnabled = walker.enabled;
         walker._resync = () => {
             controller?.setPosition(target.position.add(new Vector3(0, centreOffset, 0)));
@@ -264,18 +268,21 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
                 let height = walker._jumpAsked > 0 ? walker._jumpAsked : walker._jumpAsked < 0 || (pressed && !jumpHeld) ? jumpHeight : 0;
                 jumpHeld = pressed;
                 walker._jumpAsked = 0;
+                sinceJump += dt;
+                sinceLand += dt;
                 if (supported && height > 0) {
                     let u = Math.sqrt(2 * gravity.length() * height);
                     let surface = current.dot(up);
                     out = current.add(up.scale(u - surface));
                     if (wanted.lengthSquared() > 0)
                         out.set(wanted.x, out.y, wanted.z);
-                    jumpedAt = performance.now();
+                    sinceJump = 0;
                     walker.inAir = true;
                     el.dispatchEvent(new CustomEvent("garden-jump", { bubbles: true, detail: { height } }));
-                } else if (supported && performance.now() - jumpedAt > 100) {
+                } else if (supported && sinceJump > 0.1) {
                     if (walker.inAir) {
                         walker.inAir = false;
+                        sinceLand = 0;
                         el.dispatchEvent(new CustomEvent("garden-land", { bubbles: true }));
                     }
                     out = controller.calculateMovement(dt, forward, support.averageSurfaceNormal, current, support.averageSurfaceVelocity, wanted, up);
@@ -289,7 +296,7 @@ export function BehaviourWalk(el: GardenElement, target: IBehaviourTarget, attr:
                     }
                     out.addInPlace(support.averageSurfaceVelocity);
                 } else {
-                    if (!supported) walker.inAir = true;
+                    if (!supported && sinceLand > 0.2) walker.inAir = true;
                     out = controller.calculateMovement(dt, forward, up, current, Vector3.ZeroReadOnly, wanted, up);
                     out.addInPlace(up.scale(-out.dot(up)));
                     out.addInPlace(up.scale(current.dot(up)));

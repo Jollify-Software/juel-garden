@@ -16,6 +16,7 @@ import "@babylonjs/loaders/STL";
 import "../Decoders";
 import { customElement, property } from "lit/decorators.js";
 import { GardenSkeletonMesh } from "../GardenSkeletonMesh";
+import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { AnimationMixer, PlayOptions, WeightOptions, driveByMotion, skeletonRangeClips } from "../AnimationMixer";
 import { RootMotionClip, RootMotionController } from "../RootMotion";
 import { GardenElement } from "../GardenElement";
@@ -139,6 +140,8 @@ export class GardenMeshModel extends GardenSkeletonMesh {
     /** The groups its `<garden-clip>` children made. */
     private clipGroups = new Map<GardenClip, AnimationGroup>();
     private loadedHolder: Mesh;
+    /** The file's skeleton while the rest of the model is still being made ({@link GardenClip} cuts from it); then it's `skeleton`. */
+    loadedSkeleton: Skeleton;
     /** Its animations are a `.babylon` skeleton's named ranges, cut from one take of the bones' own animation. */
     fromRanges = false;
     /** True once the model has loaded and built its clips: a clip changed after that builds again. */
@@ -496,8 +499,8 @@ export class GardenMeshModel extends GardenSkeletonMesh {
         this.playedAnimation = this.playedWeights = undefined;
         for (let mesh of this.loadedMeshes) if (!mesh.isDisposed()) mesh.dispose(false, true);
         this.loadedMeshes = [];
-        this.skeleton?.dispose();
-        this.skeleton = null;
+        this.loadedSkeleton?.dispose();
+        this.loadedSkeleton = this.skeleton = null;
     }
 
     private async load() {
@@ -570,7 +573,7 @@ export class GardenMeshModel extends GardenSkeletonMesh {
         }
 
         if (result.skeletons.length > 0)
-            this.skeleton = result.skeletons[0];
+            this.loadedSkeleton = result.skeletons[0];
 
         // <garden-clip> children: more animations, cut from these or retargeted from other files.
         this.loadedHolder = holder;
@@ -591,6 +594,8 @@ export class GardenMeshModel extends GardenSkeletonMesh {
         if (this.getAttribute("materials") == "standard")
             toStandardMaterials(result.meshes, scene);
 
+        // With its mesh, not before: a page that waits for `skeleton` goes on to use both.
+        this.skeleton = this.loadedSkeleton;
         this.setMesh(holder);
         this.applyTransform();
 

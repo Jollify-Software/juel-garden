@@ -45,7 +45,9 @@ const withTimeout = (p, ms, what) => Promise.race([
         });
         page.setDefaultTimeout(15000);
         const errors = [];
-        page.on("console", m => { if ((m.type() == "error" || m.type() == "warning") && !m.text().startsWith("Failed to load resource")) errors.push(`${m.type()}: ${m.text()}`); });
+        page.on("console", m => { if ((m.type() == "error" || m.type() == "warning") && !m.text().startsWith("Failed to load resource")
+            // The driver's note that a screenshot of software drawing is slow.
+            && !/GPU stall due to ReadPixels/.test(m.text())) errors.push(`${m.type()}: ${m.text()}`); });
         page.on("pageerror", e => errors.push("pageerror: " + e.message));
         page.on("response", r => { if (r.status() >= 400 && !r.url().endsWith("/favicon.ico")) errors.push(`${r.status()}: ${r.url()}`); });
 
@@ -56,7 +58,9 @@ const withTimeout = (p, ms, what) => Promise.race([
             const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
             return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "no WebGL";
         });
-        check("WebGL runs on the GPU", !/swiftshader|llvmpipe|no webgl/i.test(gpu), gpu);
+        const software = process.env.JUEL_GARDEN_GPU == "swiftshader";
+        if (software) console.log(`      (drawn in software, as asked: ${gpu})`);
+        else check("WebGL runs on the GPU", !/swiftshader|llvmpipe|no webgl/i.test(gpu), gpu);
 
         await page.evaluate(() => document.querySelector("garden-physics").ready.then(() => true));
         await page.waitForFunction(() =>
@@ -85,7 +89,7 @@ const withTimeout = (p, ms, what) => Promise.race([
             s.addEventListener("garden-trigger-enter", () => log.enter++);
             document.getElementById("cue").impulse("0 0 8");
         });
-        await page.waitForTimeout(600);
+        await page.waitForFunction(() => document.getElementById("cue").mesh.position.z > 0.5 && log.collide > 0, null, { timeout: 10000 }).catch(() => { });
         const s2 = await state();
         const log1 = await page.evaluate(() => ({ ...log }));
         check("Impulse moves the cue ball", s2.cue[2] > 0.5, JSON.stringify(s2.cue));

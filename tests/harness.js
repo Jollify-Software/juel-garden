@@ -57,7 +57,14 @@ function run(html, body, { url = "/test.html", viewport = { width: 1000, height:
                 const s = document.querySelector("garden-scene").scene, end = s.getFrameId() + n;
                 const o = s.onAfterRenderObservable.add(() => { if (s.getFrameId() >= end) { s.onAfterRenderObservable.remove(o); r(); } });
             }), n);
-            await body({ page, check, errors, frames, open });
+            // Waits until the scene itself has run for `ms`: a slow frame moves most things on by 50 ms at most, so on a
+            // machine that draws in software the scene runs behind the clock, and a wait by the clock ends too soon.
+            const sceneTime = ms => page.evaluate(ms => new Promise(r => {
+                const s = document.querySelector("garden-scene").scene;
+                let left = ms;
+                const o = s.onAfterRenderObservable.add(() => { if ((left -= Math.min(s.getEngine().getDeltaTime(), 50)) <= 0) { s.onAfterRenderObservable.remove(o); r(); } });
+            }), ms);
+            await body({ page, check, errors, frames, sceneTime, open });
             check("no page errors", errors.length == 0, errors.join(" | "));
         } finally {
             await browser.close();

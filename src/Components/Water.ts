@@ -1,6 +1,7 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { customElement, property } from "lit/decorators.js";
+import { Vector3Convert } from "../Converters/Vector3Convert";
 import { GardenElement } from "../GardenElement";
 import { StillWater } from "../Nature/StillWater";
 import { resolveElements } from "../Utils/resolveElements";
@@ -9,7 +10,8 @@ import { resolveElements } from "../Utils/resolveElements";
  * A still pool or lake: {@link StillWater} in markup. A dark disc with slow ripples and a soft
  * sheen, lying flat at `position` (its centre; the surface's height is `position`'s y).
  *
- * Attributes: `position`, `radius` (default 5), `colour` (`#rrggbb`, default a dark blue-black),
+ * Attributes: `position`, `radius` (default 5), `shape` (a pool that isn't round: its outline round `position`, as
+ * {@link "Components/Polygon"!GardenExtrude}'s, `"-4 0 -2, 4 0 -2, 0 0 3"`; `radius` is then not used), `colour` (`#rrggbb`, default a dark blue-black),
  * `ripples` (0 flat … 1, default 0.25), `mirror` (how strong the mirror is, 0 … 1, default 0.4),
  * `reflect` (turns the mirror on: bare, it reflects every mesh in the scene but the water once the
  * page has loaded; with a value, only the meshes of the elements that selector names, such as
@@ -29,6 +31,7 @@ import { resolveElements } from "../Utils/resolveElements";
 @customElement("garden-water")
 export class GardenWater extends GardenElement {
     @property({ type: Number }) radius: number;
+    @property({ converter: Vector3Convert.array }) shape: Vector3[];
     @property() colour: string;
     @property({ type: Number }) ripples: number;
     @property({ type: Number }) mirror: number;
@@ -54,13 +57,14 @@ export class GardenWater extends GardenElement {
     async updated() {
         let scene = this.getScene();
         if (!scene) return;
-        let key = [this.position, this.radius, this.colour, this.ripples, this.mirror].join("|");
+        let key = [this.position, this.radius, this.shape?.join(" "), this.colour, this.ripples, this.mirror].join("|");
         if (!this.water || key != this._builtKey) {
             this._builtKey = key;
             this.water?.dispose();
             this.water = new StillWater(scene, {
                 position: this.position ?? Vector3.Zero(),
                 radius: this.radius > 0 ? this.radius : 5,
+                shape: this.shape,
                 colour: this.colour,
                 ripples: this.ripples,
                 mirror: this.mirror,
