@@ -151,7 +151,8 @@ run(`
     });
     check("…and move round when the danger goes round them", moved.every((m, i) => m.behind && m.side == -sideBefore[i]), JSON.stringify({ sideBefore, moved }));
     await page.evaluate(() => { window.huddle.end(); document.getElementById("leader").mesh.position.set(-10, 0.5, 12); });
-    await page.waitForTimeout(3000);
+    // Until they're there, not for so long: a slow machine draws fewer frames in 3 seconds, so they've walked less far.
+    await page.waitForFunction(() => [...document.querySelectorAll(".kid")].every(k => k.mesh.position.z > 6.1), null, { timeout: 20000 }).catch(() => {});
     const after = await page.evaluate(() => [...document.querySelectorAll(".kid")].map(k => +k.mesh.position.z.toFixed(1)));
     check("end() lets them follow again", after.every(z => z > 6), JSON.stringify(after));
 
