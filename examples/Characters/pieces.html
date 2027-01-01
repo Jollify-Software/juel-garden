@@ -144,7 +144,8 @@
                 ]);
 
                 const guide = $("guide"), carrier = $("carrier"), rider = $("rider");
-                await when(() => guide.skeleton && carrier.skeleton && rider.skeleton);
+                // A model has its skeleton a moment before its mesh, while the page is still loading: wait for both.
+                await when(() => [guide, carrier, rider].every(m => m.skeleton && m.mesh));
 
                 // The rim of the guide's pool of light.
                 const ring = new JG.GlowRing(scene, { colour: "#ffd27a" });

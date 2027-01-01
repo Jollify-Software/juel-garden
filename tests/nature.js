@@ -57,7 +57,8 @@ run(`
     const sky = await page.evaluate(async () => {
         const wide = (colour) => { const c = document.createElement("canvas"); c.width = 64; c.height = 32; const x = c.getContext("2d"); x.fillStyle = colour; x.fillRect(0, 0, 64, 32); return c.toDataURL("image/png"); };
         const s = new JuelGarden.PanoramaSky(scene, { url: wide("#556"), tint: new BABYLON.Color3(0.5, 0.5, 0.6) }, { url: wide("#d96") });
-        const step = () => new Promise(r => setTimeout(r, 120));
+        // Counted in frames drawn, not by the clock: on a slow machine 120 ms can pass without one, and nothing has changed yet.
+        const step = (ms = 120) => new Promise(r => { let left = ms; const o = scene.onAfterRenderObservable.add(() => { if ((left -= Math.min(scene.getEngine().getDeltaTime(), 50)) <= 0) { scene.onAfterRenderObservable.remove(o); r(); } }); });
         const vis = () => s.domes.map(d => +d.mesh.visibility.toFixed(2));
         await step();
         const first = vis();
